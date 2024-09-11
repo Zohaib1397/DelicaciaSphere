@@ -21,106 +21,109 @@ struct Homescreen: View {
     
     
     var body: some View {
+        GeometryReader { proxy in
             ZStack {
-                
-                ZStack {
-                    Color(.systemBackground)
-                        .ignoresSafeArea(.all)
-                    ScrollView {
-                        VStack (spacing: 10){
-                            
-                            // Top bar contains deliver now and current location
-                            // TODO the current location will be updated with user current location
-                            TopBar()
-                                .padding(.top, 0)
-                            
-                        
-                            //Search bar + qr scan + filter
-                            CustomSearchBar().padding(.bottom, 15)
-                            
-                            ScrollView(.horizontal){
-                                VStack(spacing: 10){
-                                    HStack(spacing:10) {
-                                        Spacer().frame(width: 6)
-                                        CategoryCard(image: "burger", text: "Burger")
-                                        CategoryCard(image: "pizza", text: "Pizza")
-                                        CategoryCard(image: "chicken", text: "Chicken")
-                                        CategoryCard(image: "fries", text: "Fries")
-                                        CategoryCard(image: "nuggets", text: "Nuggets")
-                                        CategoryCard(image: "pasta", text: "Pasta")
-                                        Spacer()
-                                    }
-                                    HStack(spacing:10) {
-                                        Spacer().frame(width: 6)
-                                        CategoryCard(image: "ice_cream", text: "Ice Cream")
-                                        CategoryCard(image: "drinks", text: "Drinks")
-                                        CategoryCard(image: "shawarma", text: "Shawarma")
-                                        CategoryCard(image: "cake", text: "Desserts")
-                                        CategoryCard(image: "paratha", text: "Paratha")
-                                        CategoryCard(image: "biryani", text: "Biryani")
-                                        Spacer()
+                    ZStack {
+                        Color(.systemBackground)
+                            .ignoresSafeArea(.all)
+                        ScrollView {
+                            VStack (spacing: 10){
+                                
+                                // Top bar contains deliver now and current location
+                                // TODO the current location will be updated with user current location
+                                TopBar()
+                                    .padding(.top, 0)
+                                
+                                
+                                //Search bar + qr scan + filter
+                                CustomSearchBar().padding(.bottom, 15)
+                                
+                                ScrollView(.horizontal){
+                                    VStack(spacing: 10){
+                                        HStack(spacing:10) {
+                                            Spacer().frame(width: 6)
+                                            CategoryCard(image: "burger", text: "Burger")
+                                            CategoryCard(image: "pizza", text: "Pizza")
+                                            CategoryCard(image: "chicken", text: "Chicken")
+                                            CategoryCard(image: "fries", text: "Fries")
+                                            CategoryCard(image: "nuggets", text: "Nuggets")
+                                            CategoryCard(image: "pasta", text: "Pasta")
+                                            Spacer()
+                                        }
+                                        HStack(spacing:10) {
+                                            Spacer().frame(width: 6)
+                                            CategoryCard(image: "ice_cream", text: "Ice Cream")
+                                            CategoryCard(image: "drinks", text: "Drinks")
+                                            CategoryCard(image: "shawarma", text: "Shawarma")
+                                            CategoryCard(image: "cake", text: "Desserts")
+                                            CategoryCard(image: "paratha", text: "Paratha")
+                                            CategoryCard(image: "biryani", text: "Biryani")
+                                            Spacer()
+                                        }
                                     }
                                 }
-                            }
-                            .padding(.horizontal, -16)
-                            .scrollIndicators(.hidden)
-                            
-                            // TODO add realtime offers
-                            ScrollView(.horizontal){
+                                .padding(.horizontal, -16)
+                                .scrollIndicators(.hidden)
+                                
+                                // TODO add realtime offers
+                                ScrollView(.horizontal){
+                                    HStack{
+                                        Spacer().frame(width: 16)
+                                        OfferCard()
+                                        OfferCard()
+                                        Spacer()
+                                    }
+                                    
+                                    
+                                }
+                                .padding(.horizontal, -16)
+                                
+                                //Section Title Row
                                 HStack{
-                                    Spacer().frame(width: 16)
-                                    OfferCard()
-                                    OfferCard()
+                                    SectionTitle("Recommended for you")
                                     Spacer()
                                 }
                                 
                                 
-                            }
-                            .padding(.horizontal, -16)
-                            
-                            //Section Title Row
-                            HStack{
-                                SectionTitle("Recommended for you")
-                                Spacer()
-                            }
-                            
-                            
-                            LazyVGrid(columns: grid_2x2){
-                                ForEach(foodList){ foodItem in
-                                    ProductCard(foodItem: foodItem, imageTransition: imageTransition)
-                                        .onTapGesture {
-                                            withAnimation{
-                                                showDetailScreen = true
-                                                selectedFoodItem = foodItem
+                                LazyVGrid(columns: grid_2x2){
+                                    ForEach(foodList){ foodItem in
+                                        ProductCard(foodItem: foodItem, imageTransition: imageTransition)
+                                            .onTapGesture {
+                                                withAnimation{
+                                                    showDetailScreen = true
+                                                    selectedFoodItem = foodItem
+                                                }
                                             }
-                                        }
+                                    }
                                 }
+                                
                             }
+                            .padding()
+                            .blur(radius: showDetailScreen ? 40 : 0)
+                        }
+                        
+                    }
+                    .scrollIndicators(.hidden)
+                    .overlay(alignment: .bottom){
+                        ZStack {
+                            Rectangle()
+                                .frame(height: 100)
+                                .foregroundStyle(LinearGradient(colors: [.white.opacity(0), .white], startPoint: .top, endPoint: .bottom))
+                            
+                            NavigationBar()
+                                .padding(.bottom, 20)
                             
                         }
-                        .padding()
-                        .blur(radius: showDetailScreen ? 40 : 0)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                        .ignoresSafeArea(edges: .bottom)
                     }
-                    
-                }
-                .scrollIndicators(.hidden)
-                .overlay(alignment: .bottom){
-                    ZStack {
-                        
-                        Rectangle()
-                            .frame(height: 100)
-                            .foregroundStyle(LinearGradient(colors: [.white.opacity(0), .white], startPoint: .top, endPoint: .bottom))
-                        
-                        NavigationBar()
-                            .padding(.bottom, 20)
-                            
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                    .ignoresSafeArea(edges: .bottom)
                 }
                 
                 if showDetailScreen {
-                    FoodDetailScreen(foodItem: selectedFoodItem ?? foodList.first!, showDetailScreen: $showDetailScreen, imageTransition: imageTransition)
+                    let size = proxy.size
+                    let safeArea = proxy.safeAreaInsets
+                    FoodDetailScreen(size: size, safeArea: safeArea, foodItem: selectedFoodItem ?? foodList.first!, showDetailScreen: $showDetailScreen, imageTransition: imageTransition)
+                        .ignoresSafeArea(.all, edges: .top)
                         .transition(.opacity)
                         
                 }
