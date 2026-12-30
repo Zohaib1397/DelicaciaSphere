@@ -6,17 +6,15 @@
 //
 
 import SwiftUI
-import SwiftData
 
 @main
 struct DelicaciaSphereApp: App {
-    
-    var authenticationViewModel = AuthenticationViewModel()
+    init() { Alerts.shared.start() }
+
     var body: some Scene {
         WindowGroup {
-//            AuthenticationScreen().environmentObject(authenticationViewModel)
-            Homescreen().environmentObject(authenticationViewModel)
+            RootView()
         }
-        .modelContainer(for: [User.self])
+        .backgroundTask(.appRefresh(Alerts.taskId)) { await Alerts.checkInBackground() }
     }
 }

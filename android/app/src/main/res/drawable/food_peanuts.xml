@@ -1,0 +1,30 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="100dp" android:height="100dp" android:viewportWidth="100" android:viewportHeight="100">
+<path android:pathData="M16 90a34 5 0 1 0 68 0a34 5 0 1 0 -68 0Z" android:fillColor="#FF0B1437" android:fillAlpha="0.08"/>
+<group android:translateX="32" android:translateY="62">
+<group android:rotation="-24">
+<group android:translateX="0" android:translateY="2.5">
+<path android:pathData="M-6-18C2-23 12-18 11-9 10-3 8-1 11 5c4 9-3 16-11 16S-14 14-10 5c3-6 1-8 0-13-1-4 1-8 4-10Z" android:fillColor="#FFA66F33"/>
+</group>
+<path android:pathData="M-6-18C2-23 12-18 11-9 10-3 8-1 11 5c4 9-3 16-11 16S-14 14-10 5c3-6 1-8 0-13-1-4 1-8 4-10Z" android:fillColor="#FFDCAE66"/>
+<path android:pathData="M-7-7c-3 4-4 9-3 14" android:strokeColor="#FFF8DCAE" android:strokeWidth="3" android:strokeLineCap="round"/>
+</group>
+</group>
+<group android:translateX="66" android:translateY="64">
+<group android:rotation="30">
+<group android:translateX="0" android:translateY="2.5">
+<path android:pathData="M-6-18C2-23 12-18 11-9 10-3 8-1 11 5c4 9-3 16-11 16S-14 14-10 5c3-6 1-8 0-13-1-4 1-8 4-10Z" android:fillColor="#FFA66F33"/>
+</group>
+<path android:pathData="M-6-18C2-23 12-18 11-9 10-3 8-1 11 5c4 9-3 16-11 16S-14 14-10 5c3-6 1-8 0-13-1-4 1-8 4-10Z" android:fillColor="#FFDCAE66"/>
+<path android:pathData="M-7-7c-3 4-4 9-3 14" android:strokeColor="#FFF8DCAE" android:strokeWidth="3" android:strokeLineCap="round"/>
+</group>
+</group>
+<group android:translateX="50" android:translateY="40">
+<group android:rotation="8">
+<group android:translateX="0" android:translateY="2.5">
+<path android:pathData="M-6-18C2-23 12-18 11-9 10-3 8-1 11 5c4 9-3 16-11 16S-14 14-10 5c3-6 1-8 0-13-1-4 1-8 4-10Z" android:fillColor="#FFA66F33"/>
+</group>
+<path android:pathData="M-6-18C2-23 12-18 11-9 10-3 8-1 11 5c4 9-3 16-11 16S-14 14-10 5c3-6 1-8 0-13-1-4 1-8 4-10Z" android:fillColor="#FFDCAE66"/>
+<path android:pathData="M-7-7c-3 4-4 9-3 14" android:strokeColor="#FFF8DCAE" android:strokeWidth="3" android:strokeLineCap="round"/>
+</group>
+</group>
+</vector>

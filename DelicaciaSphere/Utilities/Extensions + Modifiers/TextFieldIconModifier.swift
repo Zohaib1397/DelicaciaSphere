@@ -13,7 +13,8 @@ struct TextFieldModifier : ViewModifier {
     func body(content: Content) -> some View {
         content
             .padding()
-            .padding(.horizontal, 40)
+            .padding(.leading, 40)
+            .padding(.trailing, 20)
             .background(Color(.systemBackground))
             .clipShape(.rect(cornerRadius: 10))
             .overlay (alignment: .leading){
