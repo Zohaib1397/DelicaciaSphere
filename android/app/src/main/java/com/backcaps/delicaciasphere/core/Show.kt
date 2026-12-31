@@ -12,6 +12,7 @@ import java.util.Locale
 object Show {
     /** "1250.00" -> "Rs. 1,250" */
     fun money(text: String): String {
+        if (text.startsWith("-") && !isZero(text)) return "– " + money(text.drop(1))
         val value = text.toBigDecimalOrNull() ?: return "Rs. $text"
         val whole = value.stripTrailingZeros().scale() <= 0
         return "Rs. " + DecimalFormat(if (whole) "#,##0" else "#,##0.00", DecimalFormatSymbols(Locale.US)).format(value)
@@ -20,6 +21,13 @@ object Show {
     fun percent(text: String) = (text.toBigDecimalOrNull()?.stripTrailingZeros()?.toPlainString() ?: text) + "% off"
     fun distance(km: Double?) = km?.let { String.format(Locale.US, "%.1f km", it) }
 
+    /** A plain date such as 2026-12-31. */
+    fun day(date: String?) = runCatching { LocalDate.parse(date).format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault())) }.getOrDefault("")
+    /** The last whole day before a time limit, which the server gives as the midnight after it. */
+    fun lastDay(iso: String?, zone: String?): String {
+        val place = runCatching { ZoneId.of(zone) }.getOrDefault(ZoneId.systemDefault())
+        return runCatching { day(OffsetDateTime.parse(iso).minusSeconds(1).atZoneSameInstant(place).toLocalDate().toString()) }.getOrDefault("")
+    }
     fun time(iso: String?, zone: ZoneId = ZoneId.systemDefault()): String {
         val t = runCatching { OffsetDateTime.parse(iso).atZoneSameInstant(zone) }.getOrNull() ?: return ""
         return t.format(DateTimeFormatter.ofPattern(if (t.toLocalDate() == LocalDate.now(zone)) "h:mm a" else "d MMM, h:mm a", Locale.getDefault()))

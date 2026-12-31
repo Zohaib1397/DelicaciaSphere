@@ -12,6 +12,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
@@ -81,7 +82,8 @@ private suspend fun <T> account(work: suspend () -> T): T = try { work() } catch
             Row(Modifier.fillMaxWidth().card().padding(14.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { IconCircle(Icons.Default.Email, size = 40.dp); Column { Small("Email address"); Text(user.email, fontWeight = FontWeight.Medium) } }
             if (app.needsEmailVerification) SoftButton("Correct my email", icon = Icons.Outlined.Edit) { form = "email" }
             SoftButton("Change password", icon = Icons.Outlined.Lock) { form = "password" }
-            SoftButton("Delete my account", icon = Icons.Outlined.Delete, red = true) { form = "delete" }
+            // Shops and drivers ask our team, because money may still be owed.
+            if (!app.isPartner) SoftButton("Delete my account", icon = Icons.Outlined.Delete, red = true) { form = "delete" }
         }
     }
     form?.let { kind -> AccountDialog(kind) { form = null } }
@@ -129,15 +131,26 @@ private suspend fun <T> account(work: suspend () -> T): T = try { work() } catch
 }
 
 /** The middle of the picture, small enough to send quickly. */
-private suspend fun squareJpeg(context: Context, uri: Uri): ByteArray = withContext(Dispatchers.IO) {
+suspend fun squareJpeg(context: Context, uri: Uri) = jpeg(context, uri, 800) { p -> minOf(p.width, p.height).let { Bitmap.createBitmap(p, (p.width - it) / 2, (p.height - it) / 2, it, it) } }
+/** A receipt: a PDF as it is, or a picture that is still easy to read. */
+suspend fun receiptFile(context: Context, uri: Uri): ByteArray {
+    if (context.contentResolver.getType(uri) != "application/pdf") return jpeg(context, uri, 2000) { it }
+    val file = withContext(Dispatchers.IO) { runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull() } ?: throw ApiException(0, "This file could not be opened. Choose another one.")
+    if (file.size > 5 * 1024 * 1024) throw ApiException(0, "The receipt can be up to 5 MB.")
+    return file
+}
+/** The whole picture, at most this many pixels on its long side. */
+suspend fun wideJpeg(context: Context, uri: Uri) = jpeg(context, uri, 1600) { it }
+
+private suspend fun jpeg(context: Context, uri: Uri, most: Int, cut: (Bitmap) -> Bitmap): ByteArray = withContext(Dispatchers.IO) {
     try {
         val picture = if (Build.VERSION.SDK_INT >= 28) ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-            decoder.setTargetSampleSize((minOf(info.size.width, info.size.height) / 800).coerceAtLeast(1))
+            decoder.setTargetSampleSize((minOf(info.size.width, info.size.height) / most).coerceAtLeast(1))
         } else @Suppress("DEPRECATION") MediaStore.Images.Media.getBitmap(context.contentResolver, uri)
-        val side = minOf(picture.width, picture.height)
-        val square = Bitmap.createBitmap(picture, (picture.width - side) / 2, (picture.height - side) / 2, side, side)
-        val small = if (side > 800) Bitmap.createScaledBitmap(square, 800, 800, true) else square
+        val part = cut(picture)
+        val scale = most / maxOf(part.width, part.height).toFloat()
+        val small = if (scale < 1) Bitmap.createScaledBitmap(part, (part.width * scale).toInt().coerceAtLeast(1), (part.height * scale).toInt().coerceAtLeast(1), true) else part
         ByteArrayOutputStream().also { small.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
     } catch (e: Exception) { throw ApiException(0, "This picture could not be opened. Choose another one.").apply { initCause(e) } }
 }
@@ -147,12 +160,12 @@ private suspend fun squareJpeg(context: Context, uri: Uri): ByteArray = withCont
     val app = LocalApp.current
     val go = LocalGo.current
     var open by rememberSaveable { mutableStateOf<Int?>(null) }
-    val loaded = rememberLoaded { try { app.api.get<ListAnswer<Faq>>("faqs").data } catch (e: ApiException) { if (e.isMissing) emptyList() else throw e } }
+    val loaded = rememberLoaded(name = "faqs") { try { app.api.get<ListAnswer<Faq>>("faqs").data } catch (e: ApiException) { if (e.isMissing) emptyList() else throw e } }
     Screen("Help", "Answers to common questions", bottom = { SoftButton("Chat with our team", icon = Icons.Outlined.SupportAgent) { go(ChatsRoute) } }) { padding ->
         Scroll(padding) {
             loaded.Show { faqs ->
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (faqs.isEmpty()) Empty(Icons.Outlined.QuestionAnswer, "No questions here yet", "Our team is happy to help you in a chat.")
+                    if (faqs.isEmpty()) Empty(Icons.AutoMirrored.Outlined.HelpOutline, "No questions here yet", "Our team is happy to help you in a chat.")
                     faqs.forEach { faq ->
                         val isOpen = open == faq.id
                         CardColumn(Modifier.press(label = if (isOpen) "Hide the answer" else "Show the answer") { open = if (isOpen) null else faq.id }, 8.dp) {

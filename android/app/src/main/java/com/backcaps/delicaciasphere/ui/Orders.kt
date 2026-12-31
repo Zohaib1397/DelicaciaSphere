@@ -61,6 +61,13 @@ import kotlinx.coroutines.*
                             if (order.isDelivery) ChipButton("Track", icon = Icons.Default.NearMe, soft = true) { go(TrackRoute(order.orderNumber)) }
                             ChipButton("View") { go(OrderRoute(order.orderNumber)) }
                         }
+                    } else if (order.status.value == "delivered") {
+                        HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Fact(if (order.isDelivery) Icons.Default.DeliveryDining else Icons.Default.ShoppingBag, order.deliveryType.label); Spacer(Modifier.weight(1f))
+                            ChipButton("View", soft = true) { go(OrderRoute(order.orderNumber)) }
+                            ReorderButton(order.orderNumber)
+                        }
                     }
                 }
             }
@@ -68,6 +75,17 @@ import kotlinx.coroutines.*
             pageEnd(pages)
         }
     }
+}
+
+/** Puts the same dishes in the bucket, for the customer to look over. It never places the order. */
+@Composable fun ReorderButton(number: String, wide: Boolean = false) {
+    val app = LocalApp.current
+    val go = LocalGo.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    val reorder: () -> Unit = { if (!busy) { busy = true; scope.launch { try { app.reorder(number) { go(BucketRoute) } } finally { busy = false } } } }
+    if (wide) PrimaryButton("Reorder", icon = Icons.Default.Refresh, busy = busy, onClick = reorder)
+    else ChipButton(if (busy) "Adding…" else "Reorder", icon = Icons.Default.Refresh, onClick = reorder)
 }
 
 @Composable fun StatusTag(status: ValueLabel) = Tag(status.label, when (status.value) { "cancelled" -> Red; "delivered" -> Green; else -> Orange })
@@ -84,7 +102,7 @@ import kotlinx.coroutines.*
     val app = LocalApp.current
     val go = LocalGo.current
     val context = LocalContext.current
-    val loaded = rememberLoaded(number) { app.api.get<OrderAnswer>("orders/$number") }
+    val loaded = rememberLoaded(number, name = "order/$number", alwaysAsks = true) { app.api.get<OrderAnswer>("orders/$number") }
     var asks by remember { mutableStateOf(false) }
     var reviews by remember { mutableStateOf(false) }
     val (work, run) = rememberWork()
@@ -97,6 +115,7 @@ import kotlinx.coroutines.*
                     if (order.isRunning) CardColumn { OrderSteps(order) }
                     order.cancelReason?.let { CardColumn { Problem(it) } }
                     if (order.isRunning && order.isDelivery) PrimaryButton("Track your order", icon = Icons.Outlined.Map) { go(TrackRoute(number)) }
+                    if (order.status.value == "delivered") ReorderButton(number, wide = true)
                     answer.chats.forEach { c -> SoftButton("Chat with ${c.title}" + if (c.unread > 0) " (${c.unread})" else "", icon = Icons.Outlined.QuestionAnswer) { go(ChatRoute(c.id, c.title)) } }
                     CardColumn(space = 14.dp) {
                         SectionTitle("Items")
@@ -149,13 +168,14 @@ import kotlinx.coroutines.*
         if (order.isDelivery) Icons.Outlined.DeliveryDining to "On the way" else Icons.Outlined.NotificationsActive to "Ready", Icons.Outlined.Inventory2 to if (order.isDelivery) "Delivered" else "Done")
     val reached = when (order.status.value) { "accepted" -> 1; "preparing" -> 2; "ready" -> if (order.isDelivery) 2 else 3; "picked_up" -> 3; "delivered" -> 4; else -> 0 }
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+        motionForStatus(order.status.value)?.let { Motion(it, Modifier.size(112.dp)) }
         if (order.isRunning) order.estimatedDeliveryMins?.let { Row { Text(if (order.status.value == "picked_up") "Arriving in about " else "Ready in about ", fontSize = 17.sp, fontWeight = FontWeight.SemiBold); Text("$it min", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = accent) } }
         Text(order.timeline.lastOrNull()?.note ?: order.status.label, color = Grey, fontSize = 14.sp, textAlign = TextAlign.Center)
         Row {
             steps.forEachIndexed { i, (icon, name) ->
                 val done = i < reached
                 Column(Modifier.width(62.dp).semantics(mergeDescendants = true) { contentDescription = "$name, ${if (done) "done" else "not yet"}" }, Arrangement.spacedBy(5.dp), Alignment.CenterHorizontally) {
-                    Icon(if (done) Icons.Default.Check else icon, null, Modifier.size(38.dp).background(if (done) accent else accent.copy(alpha = 0.10f), CircleShape).padding(9.dp), if (done) Color.White else accent)
+                    Icon(if (done) Icons.Default.Check else icon, null, Modifier.breathe(order.isRunning && i == reached).bounceOn(done).size(38.dp).background(if (done) accent else accent.copy(alpha = 0.10f), CircleShape).padding(9.dp), if (done) Color.White else accent)
                     Text(name, fontSize = 10.5.sp, lineHeight = 14.sp, color = if (done) Ink else Grey, fontWeight = FontWeight.Medium, maxLines = 1)
                 }
                 if (i < steps.lastIndex) HorizontalDivider(Modifier.weight(1f).padding(top = 18.dp), 2.dp, if (i + 1 < reached) accent else com.backcaps.delicaciasphere.ui.Line)
@@ -168,7 +188,7 @@ import kotlinx.coroutines.*
     val app = LocalApp.current
     val go = LocalGo.current
     val context = LocalContext.current
-    val loaded = rememberLoaded(number) { app.api.get<OrderAnswer>("orders/$number") }
+    val loaded = rememberLoaded(number, name = "order/$number", alwaysAsks = true) { app.api.get<OrderAnswer>("orders/$number") }
     KeepFresh(number, loaded.value?.order?.isRunning ?: true) { loaded.reload() }
     Screen("Track your order", loaded.value?.order?.shop?.name) { padding ->
         Box(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {

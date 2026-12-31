@@ -3,6 +3,11 @@ package com.backcaps.delicaciasphere.ui
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.Image
@@ -89,7 +94,7 @@ fun Context.open(link: String) { runCatching { startActivity(Intent(if (link.sta
         CompositionLocalProvider(LocalApp provides app) {
             Surface(Modifier.fillMaxSize(), color = Canvas) {
                 Crossfade(app.phase, label = "phase") {
-                    when (it) { Phase.Splash -> Splash(app); Phase.Welcome -> AuthFlow(); Phase.Main -> Main(app) }
+                    when (it) { Phase.Splash -> Splash(app); Phase.Welcome -> AuthFlow(); Phase.Waiting -> com.backcaps.delicaciasphere.partner.WaitingScreen(); Phase.Main -> if (app.isPartner) com.backcaps.delicaciasphere.partner.PartnerMain(app) else Main(app) }
                 }
                 Notice(app)
                 AskForAlerts(app)
@@ -119,7 +124,7 @@ fun Context.open(link: String) { runCatching { startActivity(Intent(if (link.sta
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.weight(1f))
         Image(painterResource(R.drawable.logo), null, Modifier.width(280.dp))
-        Text("Delicacia Sphere", fontFamily = futura, fontWeight = FontWeight.Bold, fontSize = 23.sp)
+        Text(if (app.isPartner) "Delicacia Partner" else "Delicacia Sphere", fontFamily = futura, fontWeight = FontWeight.Bold, fontSize = 23.sp)
         Spacer(Modifier.weight(1f))
         app.startProblem?.let { Text(it, textAlign = TextAlign.Center); Button({ app.start() }) { Text("Try again") }; Spacer(Modifier.height(24.dp)) }
         Text("POWERED BY", fontFamily = futura, fontSize = 14.sp)
@@ -127,7 +132,7 @@ fun Context.open(link: String) { runCatching { startActivity(Intent(if (link.sta
     }
 }
 
-private class Tab(val route: Any, val title: String, val icon: androidx.compose.ui.graphics.vector.ImageVector, val selected: androidx.compose.ui.graphics.vector.ImageVector)
+class Tab(val route: Any, val title: String, val icon: androidx.compose.ui.graphics.vector.ImageVector, val selected: androidx.compose.ui.graphics.vector.ImageVector)
 private val tabs = listOf(
     Tab(HomeRoute, "Home", Icons.Outlined.Home, Icons.Default.Home), Tab(ChatsRoute, "Chat", Icons.Outlined.QuestionAnswer, Icons.Default.QuestionAnswer),
     Tab(BucketRoute, "Bucket", Icons.Outlined.ShoppingBag, Icons.Default.ShoppingBag), Tab(ProfileRoute, "Profile", Icons.Outlined.Person, Icons.Default.Person),
@@ -143,7 +148,16 @@ private val tabs = listOf(
     LaunchedEffect(app.user?.id) { app.user?.let { app.live.listen("private-user.${it.id}") { scope.launch { app.refreshUnread(); app.checkAlerts() } } } }
     CompositionLocalProvider(LocalGo provides { route -> if (tabs.any { it.route === route }) openTab(route) else nav.navigate(route) { launchSingleTop = true } }, LocalBack provides { nav.popBackStack() }) {
         Box(Modifier.fillMaxSize()) {
-            NavHost(nav, HomeRoute) {
+            // A page slides in over the one before it; tabs only fade.
+            val isTab = { entry: androidx.navigation.NavBackStackEntry -> tabs.any { entry.destination.hasRoute(it.route::class) } }
+            val fade = androidx.compose.animation.core.tween<Float>(220)
+            val slide = androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(300, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+            NavHost(nav, HomeRoute,
+                enterTransition = { if (isTab(targetState)) fadeIn(fade) else slideInHorizontally(slide) { it / 4 } + fadeIn(fade) },
+                exitTransition = { if (isTab(targetState)) fadeOut(fade) else slideOutHorizontally(slide) { -it / 10 } + fadeOut(fade) },
+                popEnterTransition = { if (isTab(initialState)) fadeIn(fade) else slideInHorizontally(slide) { -it / 10 } + fadeIn(fade) },
+                popExitTransition = { if (isTab(initialState)) fadeOut(fade) else slideOutHorizontally(slide) { it / 4 } + fadeOut(fade) },
+            ) {
                 composable<HomeRoute> { HomeScreen() }
                 composable<ChatsRoute> { ChatsScreen() }
                 composable<BucketRoute> { BucketScreen() }
@@ -164,6 +178,18 @@ private val tabs = listOf(
                 composable<PersonalInfoRoute> { PersonalInfoScreen() }
                 composable<HelpRoute> { HelpScreen() }
             }
+            TabBar(tabs, destination, { when (it) { ChatsRoute -> app.unread.chats; BucketRoute -> app.bucket?.itemCount ?: 0; else -> 0 } }, ::openTab)
+        }
+    }
+    app.pendingAdd?.let { pending ->
+        AlertDialog({ app.pendingAdd = null }, title = { Text("Start a new bucket?") }, text = { Text(pending.message) },
+            confirmButton = { TextButton({ app.pendingAdd = null; scope.launch { app.add(pending.path, pending.body + ("start_new" to true), pending.done) } }) { Text("Start new", color = Red) } },
+            dismissButton = { TextButton({ app.pendingAdd = null }) { Text("Keep my bucket") } })
+    }
+}
+
+/** The floating bar at the bottom, with a pill on the current tab. */
+@Composable fun BoxScope.TabBar(tabs: List<Tab>, destination: androidx.navigation.NavDestination?, count: (Any) -> Int, openTab: (Any) -> Unit) {
             val current = tabs.find { destination?.hasRoute(it.route::class) == true }
             // Fades what scrolls behind, so words never run through the bar.
             if (current != null) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(132.dp).background(Brush.verticalGradient(0f to Canvas.copy(alpha = 0f), 0.45f to Canvas)))
@@ -173,23 +199,17 @@ private val tabs = listOf(
             ) {
                 tabs.forEach { tab ->
                     val on = tab === current
-                    val count = when (tab.route) { ChatsRoute -> app.unread.chats; BucketRoute -> app.bucket?.itemCount ?: 0; else -> 0 }
+                    val count = count(tab.route)
                     Box {
-                        Row(Modifier.clip(CircleShape).background(if (on) accent else Color.Transparent).selectable(on, role = Role.Tab) { openTab(tab.route) }.padding(18.dp, 11.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-                            Icon(if (on) tab.selected else tab.icon, tab.title, tint = if (on) Color.White else Color(0xFF8794B4))
+                        val fill by androidx.compose.animation.animateColorAsState(if (on) accent else accent.copy(alpha = 0f), label = "tab")
+                        Row(Modifier.clip(CircleShape).background(fill).animateContentSize(androidx.compose.animation.core.spring(0.75f, 500f)).selectable(on, role = Role.Tab) { openTab(tab.route) }.padding(18.dp, 11.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+                            Icon(if (on) tab.selected else tab.icon, tab.title, Modifier.bounceOn(on), tint = if (on) Color.White else Color(0xFF8794B4))
                             if (on) Text(tab.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                         }
                         if (!on) CountBadge(count, Modifier.align(Alignment.TopEnd).padding(4.dp))
                     }
                 }
             }
-        }
-    }
-    app.pendingAdd?.let { pending ->
-        AlertDialog({ app.pendingAdd = null }, title = { Text("Start a new bucket?") }, text = { Text(pending.message) },
-            confirmButton = { TextButton({ app.pendingAdd = null; scope.launch { app.add(pending.path, pending.body + ("start_new" to true), pending.done) } }) { Text("Start new", color = Red) } },
-            dismissButton = { TextButton({ app.pendingAdd = null }) { Text("Keep my bucket") } })
-    }
 }
 
 /** Room under tab screens for the floating bar. */

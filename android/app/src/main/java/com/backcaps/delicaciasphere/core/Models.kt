@@ -11,7 +11,7 @@ import kotlinx.serialization.Serializable
 
 @Serializable data class AccountUser(val id: Int, val fullName: String, val email: String, val phoneNumber: String? = null, val avatarUrl: String? = null, val role: String)
 @Serializable data class AuthToken(val token: String, val user: AccountUser)
-@Serializable data class MeAnswer(val user: AccountUser, val needsEmailVerification: Boolean = false)
+@Serializable data class MeAnswer(val user: AccountUser, val needsEmailVerification: Boolean = false, val isApproved: Boolean = true)
 @Serializable data class GuestAnswer(val guestToken: String)
 @Serializable data class MessageAnswer(val message: String)
 @Serializable data class ListAnswer<T>(val data: List<T>)
@@ -94,7 +94,7 @@ import kotlinx.serialization.Serializable
     val timeline: List<Step> = emptyList(), val subtotal: String? = null, val offerDiscount: String? = null, val promoDiscount: String? = null,
     val deliveryCost: String? = null, val incomeTax: String? = null, val serviceCharge: String? = null, val review: Review? = null, val items: List<Item> = emptyList(),
 ) {
-    @Serializable data class Shop(val name: String, val phoneNumber: String? = null)
+    @Serializable data class Shop(val name: String, val slug: String? = null, val phoneNumber: String? = null)
     @Serializable data class Driver(val id: Int, val name: String, val phone: String? = null)
     @Serializable data class Step(val id: Int, val label: String, val note: String? = null)
     @Serializable data class Extra(val name: String? = null, val quantity: Int? = null)

@@ -1,6 +1,9 @@
 # Delicacia Sphere apps
 
-Native customer apps: `DelicaciaSphere/Customer/` (SwiftUI) and `android/` (Kotlin, Jetpack Compose). See `README.md`.
+Two native apps from one code base, for iPhone (SwiftUI) and Android (Kotlin, Jetpack Compose). See `README.md`.
+
+- **Delicacia Sphere**, for customers: `DelicaciaSphere/Customer/`, and the Gradle flavor `customer`.
+- **Delicacia Partner**, for shops and drivers: `DelicaciaSphere/Partner/`, and the flavor `partner` with the package `partner`. It shares sign-in, chat, notifications and all components with the customer app. `isPartner` tells them apart.
 
 ## Where the requirements come from
 
@@ -18,7 +21,7 @@ The backend and website are in the private repo `ibnay-Hussain/food-app`.
 
 - Swagger is the contract: <https://staging-food.backcaps.com/docs?api-docs.json>
 
-Last read: `develop` at `dd19e5e` (31 December 2026). Newest record: 0032. Not in the apps yet: the banner styles of record 0031.
+Last read: `develop` at `9219b3e` (31 December 2026). Newest record: 0034. Not in the apps yet: the banner styles of record 0031, and from record 0033 offers, and adding drinks and pictures to extras.
 
 The apps differ from record 0032 in one thing: since 31 December 2026 the owner wants Firebase in both apps, for notifications only.
 
@@ -34,10 +37,12 @@ The apps differ from record 0032 in one thing: since 31 December 2026 the owner 
 
 - Layouts follow the Figma file. Components and quality follow the Loaders app: Poppins and Plus Jakarta Sans, white cards with a hairline border and soft shadow, one header on every page, springy presses.
 - Colors are the website's tokens (`resources/css/theme.css`), in all six schemes that `GET /app-config` can name. Never write a color directly in a screen; use `Theme` (iOS) or `Tokens.kt` (Android).
+- The moving drawings are Lottie files from `art/animations.py`, for both apps. Use `Motion`; it takes the color scheme's color.
 - Drinks, ingredients and toppings are drawn as vectors in `art/`. Run `python3 art/build.py` after a change; it writes the pictures for both apps. Never show a letter or an empty grey box in place of a picture.
 
 ## Rules
 
+- A page that was open before opens at once with what it had, and asks again quietly (`Loader`, `rememberLoaded`, `rememberPages`). Never show grey shapes twice for the same page.
 - Never work out money in the app. Show what the API answers.
 - Never place an order on staging without asking first.
 - Both apps change together: the same screens, words and pictures.

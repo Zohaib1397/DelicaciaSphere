@@ -107,15 +107,21 @@ extension View {
 // MARK: Pages
 
 /// Every pushed page: a round back button, the title and one line of context.
+extension EnvironmentValues {
+    /// What the back button does instead of leaving, on a page with unsaved changes.
+    @Entry var leave: (() -> Void)?
+}
+
 struct PageHeader<Trailing: View>: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.leave) private var leave
     let title: String
     var subtitle: String?
     var isSheet = false
     @ViewBuilder var trailing: Trailing
     var body: some View {
         HStack(spacing: 12) {
-            CircleButton(label: isSheet ? "Close" : "Back", icon: isSheet ? "xmark" : "chevron.left") { dismiss() }
+            CircleButton(label: isSheet ? "Close" : "Back", icon: isSheet ? "xmark" : "chevron.left") { if let leave { leave() } else { dismiss() } }
             VStack(alignment: .leading, spacing: 0) {
                 Text(title).font(Theme.title(20)).lineLimit(1).minimumScaleFactor(0.75).accessibilityAddTraits(.isHeader)
                 if let subtitle { Text(subtitle).font(Theme.font(.caption)).foregroundStyle(Theme.muted).lineLimit(1) }
@@ -153,5 +159,15 @@ extension UINavigationController: @retroactive UIGestureRecognizerDelegate {
         super.viewDidLoad()
         interactivePopGestureRecognizer?.delegate = self
     }
-    public func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool { viewControllers.count > 1 }
+    public func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool { !SwipeBack.isBlocked && viewControllers.count > 1 }
+}
+
+/// Swiping back would skip the question about unsaved changes.
+@MainActor
+enum SwipeBack {
+    static var isBlocked = false
+}
+
+extension View {
+    func blocksSwipeBack(_ blocks: Bool) -> some View { onChange(of: blocks, initial: true) { _, new in SwipeBack.isBlocked = new }.onDisappear { SwipeBack.isBlocked = false } }
 }

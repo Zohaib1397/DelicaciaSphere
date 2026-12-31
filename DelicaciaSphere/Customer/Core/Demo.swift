@@ -18,7 +18,13 @@ enum Demo {
         return arguments[at + 1]
     }
 
-    private static let answers = (try? JSONSerialization.jsonObject(with: Data(demoAnswers.utf8))) as? [String: Any] ?? [:]
+    private static let answers: [String: Any] = {
+        let read = { (text: String) in (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any] ?? [:] }
+        // The Partner app's demo is a shop, or a driver with `--driver`.
+        let arguments = ProcessInfo.processInfo.arguments
+        guard Bundle.main.bundleIdentifier?.hasSuffix("Partner") == true || arguments.contains("--partner") else { return read(demoAnswers) }
+        return read(partnerAnswers)[arguments.contains("--driver") ? "driver" : "shop"] as? [String: Any] ?? [:]
+    }()
 
     /// The exact path, or the pattern with `*` in place of one part of it.
     static func answer(_ method: String, _ path: String) throws -> Data {
@@ -36,6 +42,20 @@ enum Demo {
     /// Where `--demo <screen>` leads.
     static func route(_ screen: String?) -> (AppTab, [Route]) {
         switch screen {
+        case "shop-orders": (.orders, [])
+        case "shop-order", "job": (.home, [.order("DS-10482")])
+        case "menu": (.menu, [])
+        case "dish-edit": (.menu, [.dishEdit(17)])
+        case "shop-profile": (.profile, [.shopProfile])
+        case "shop-delivery": (.profile, [.shopDelivery])
+        case "own-drivers": (.profile, [.ownDrivers])
+        case "payments": (.profile, [.payments])
+        case "shop-account": (.profile, [.shopAccount])
+        case "statements": (.profile, [.statements])
+        case "statement": (.profile, [.statement(5)])
+        case "shop-reviews": (.home, [.shopReviews])
+        case "jobs": (.jobs, [])
+        case "wallet": (.profile, [.wallet])
         case "chats": (.chat, [])
         case "bucket": (.bucket, [])
         case "profile": (.profile, [])

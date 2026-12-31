@@ -184,11 +184,12 @@ struct BillRow: View {
     let amount: String
     var isMinus = false
     var isTotal = false
+    var isTaken = false
     var body: some View {
         HStack {
             Text(title)
             Spacer()
-            if isTotal { MoneyText(amount: amount, size: 18) } else { Text((isMinus ? "– " : "") + Show.money(amount)).font(Theme.font(14, .medium)).monospacedDigit().foregroundStyle(isMinus ? Theme.success : Theme.ink) }
+            if isTotal { MoneyText(amount: amount, size: 18) } else { Text((isMinus || isTaken ? "– " : "") + Show.money(amount)).font(Theme.font(14, .medium)).monospacedDigit().foregroundStyle(isMinus ? Theme.success : Theme.ink) }
         }
         .font(Theme.font(isTotal ? .headline : .subheadline))
         .foregroundStyle(isMinus ? Theme.success : isTotal ? Theme.ink : Theme.muted)

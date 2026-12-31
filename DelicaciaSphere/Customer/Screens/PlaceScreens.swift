@@ -27,8 +27,14 @@ struct PlacePicker: View {
                 else { list.page("Deliver to", isSheet: true) }
             }
         }
+        .onAppear { if isLoading, let old = session.kept["addresses"]?.value as? [Address], !old.isEmpty { addresses = old; isLoading = false } }
         .task {
-            if session.isSignedIn, let answer: ListAnswer<Address> = try? await session.api.get("addresses") { addresses = answer.data; isKnown = true }
+            let visit = session.visit
+            if session.isSignedIn, let answer: ListAnswer<Address> = try? await session.api.get("addresses") {
+                addresses = answer.data
+                isKnown = true
+                session.keep("addresses", answer.data, visit: visit)
+            }
             isLoading = false
         }
     }
@@ -94,7 +100,7 @@ struct AddressesScreen: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
-                Loader(key: 0, value: $addresses, load: load) { list in
+                Loader(key: 0, name: "addresses", alwaysAsks: true, value: $addresses, load: load) { list in
                     if list.isEmpty { EmptyState(icon: "map", title: "No addresses yet", text: "Save one to order faster next time.") }
                     ForEach(list) { address in
                         VStack(alignment: .leading, spacing: 10) {
@@ -159,6 +165,8 @@ struct AddressForm: View {
     @Environment(AppSession.self) private var session
     @State var place: DeliveryPlace
     var shopArea: CheckoutInfo.ShopArea?
+    /// A shop needs only its place and address.
+    var isShop = false
     let title: String
     let save: (DeliveryPlace) async throws -> Void
 
@@ -174,9 +182,10 @@ struct AddressForm: View {
 
     private static let islamabad = CLLocationCoordinate2D(latitude: 33.6844, longitude: 73.0479)
 
-    init(place: DeliveryPlace, shopArea: CheckoutInfo.ShopArea? = nil, title: String, save: @escaping (DeliveryPlace) async throws -> Void) {
+    init(place: DeliveryPlace, shopArea: CheckoutInfo.ShopArea? = nil, isShop: Bool = false, title: String, save: @escaping (DeliveryPlace) async throws -> Void) {
         _place = State(initialValue: place)
         self.shopArea = shopArea
+        self.isShop = isShop
         self.title = title
         self.save = save
         let known = place.latitude.flatMap { lat in place.longitude.map { CLLocationCoordinate2D(latitude: lat, longitude: $0) } }
@@ -190,6 +199,7 @@ struct AddressForm: View {
                 map
                 Group {
                     FormField(title: isFinding ? "Finding the address…" : "Address", prompt: "Area and road", lines: 3, text: $place.details)
+                    if !isShop {
                     FormField(title: "House or apartment", prompt: "House 91, floor 2", icon: "house", text: $place.house)
                     HStack(spacing: 12) {
                         FormField(title: "Street", prompt: "Street 5", text: $place.street)
@@ -201,6 +211,7 @@ struct AddressForm: View {
                             ChipButton(title: label, icon: ["Home": "house.fill", "Work": "briefcase.fill"][label] ?? "mappin", isSoft: place.label != label) { place.label = label }
                                 .accessibilityAddTraits(place.label == label ? .isSelected : [])
                         }
+                    }
                     }
                 }
                 .padding(.horizontal, 16)

@@ -69,7 +69,7 @@ import kotlinx.coroutines.*
                 } }
             }
             RoundIcon(Icons.AutoMirrored.Outlined.Assignment, "My orders") { go(OrdersRoute) }
-            Box { RoundIcon(Icons.Outlined.Notifications, "Notifications") { go(NotificationsRoute) }; CountBadge(app.unread.notifications, Modifier.align(Alignment.TopEnd)) }
+            Box { RoundIcon(Icons.Outlined.Notifications, "Notifications", Modifier.ringOn(app.unread.notifications)) { go(NotificationsRoute) }; CountBadge(app.unread.notifications, Modifier.align(Alignment.TopEnd)) }
         }
         Row(Modifier.press { go(SearchRoute) }.fillMaxWidth().card(RoundedCornerShape(14.dp)).heightIn(min = 50.dp).padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             Icon(Icons.Default.Search, null, tint = accent); Text("Search dishes and shops", color = Grey)

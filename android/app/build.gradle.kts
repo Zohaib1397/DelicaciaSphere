@@ -8,7 +8,10 @@ plugins {
 }
 
 // Without the file the app still builds, and asks our own server for alerts instead.
-if (file("google-services.json").exists()) apply(plugin = "com.google.gms.google-services")
+if (file("src/customer/google-services.json").exists() || file("src/partner/google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+    extensions.configure<com.google.gms.googleservices.GoogleServicesPlugin.GoogleServicesPluginConfig> { missingGoogleServicesStrategy = com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy.WARN }
+}
 
 // The key is kept beside the repository, never in it. Without it the release is built unsigned.
 val signing = Properties().apply { rootDir.resolve("../../DelicaciaSphere-signing/keystore.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) } }
@@ -24,6 +27,12 @@ android {
         versionCode = 1
         versionName = "1.0"
         buildConfigField("String", "API_URL", "\"https://staging-food.backcaps.com/api/v1/\"")
+    }
+    // One code base, two apps: customers order with one, shops and drivers work with the other.
+    flavorDimensions += "app"
+    productFlavors {
+        create("customer") { buildConfigField("boolean", "IS_PARTNER", "false") }
+        create("partner") { applicationIdSuffix = ".partner"; buildConfigField("boolean", "IS_PARTNER", "true") }
     }
     signingConfigs {
         if (signing.isNotEmpty()) create("release") {
@@ -66,6 +75,8 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("androidx.work:work-runtime-ktx:2.10.5")
+    // Plays the drawings of art/animations.py.
+    implementation("com.airbnb.android:lottie-compose:6.7.1")
     // Only for push notifications.
     implementation("com.google.firebase:firebase-messaging:25.0.1")
     // Maps without a key. Google Maps can take its place in ui/OsmMap.kt once the key is ready.

@@ -69,6 +69,8 @@ struct ChatTab: View {
     }
 }
 
+private struct KeptChat { let messages: [ChatMessage]; let hasOlder: Bool; let notice: String? }
+
 struct ChatScreen: View {
     @Environment(AppSession.self) private var session
     let id: Int
@@ -95,6 +97,12 @@ struct ChatScreen: View {
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom) { writer }
         .page(title)
+        .onAppear {
+            guard messages == nil, let old = session.kept["chat/\(id)"]?.value as? KeptChat else { return }
+            messages = old.messages
+            hasOlder = old.hasOlder
+            notice = old.notice
+        }
         .task { await loadNew() }
         .task { await session.live.listen("private-conversation.\(id)") { _ in Task { await loadNew() } } }
         .task {
@@ -133,12 +141,14 @@ struct ChatScreen: View {
     private var isBlank: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     private func loadNew() async {
+        let visit = session.visit
         do {
             let last = messages?.last?.id
             let answer: MessagesAnswer = try await session.api.get("chats/\(id)/messages", last.map { ["after": "\($0)"] } ?? [:])
             if last == nil { hasOlder = answer.hasOlder }
             merge(answer.messages)
             notice = answer.notice
+            session.keep("chat/\(id)", KeptChat(messages: messages ?? [], hasOlder: hasOlder, notice: notice), visit: visit)
             if last == nil || !answer.messages.isEmpty {
                 try await session.api.call("PUT", "chats/\(id)/read")
                 await session.refreshUnread()

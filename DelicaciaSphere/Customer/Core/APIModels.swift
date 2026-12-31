@@ -29,7 +29,7 @@ struct AccountUser: Codable, Identifiable {
 }
 
 struct AuthToken: Codable { let token: String; let user: AccountUser }
-struct MeAnswer: Codable { let user: AccountUser; let needsEmailVerification: Bool? }
+struct MeAnswer: Codable { let user: AccountUser; let needsEmailVerification: Bool?; var isApproved: Bool? }
 struct GuestAnswer: Codable { let guestToken: String }
 struct MessageAnswer: Codable { let message: String }
 struct ListAnswer<T: Codable>: Codable { let data: [T] }
@@ -337,6 +337,7 @@ struct MapAddressAnswer: Codable { let address: String? }
 enum Show {
     /// "1250.00" -> "Rs. 1,250"
     static func money(_ text: String) -> String {
+        if text.hasPrefix("-"), !isZero(text) { return "– " + money(String(text.dropFirst())) }
         guard let value = Decimal(string: text, locale: Locale(identifier: "en_US_POSIX")) else { return "Rs. \(text)" }
         let f = NumberFormatter()
         f.locale = Locale(identifier: "en_US")
@@ -359,6 +360,19 @@ enum Show {
         return f.date(from: iso)
     }
 
+    /// A plain date such as 2026-12-31.
+    static func day(_ date: String?) -> String {
+        let parts = (date ?? "").split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3, let d = Calendar(identifier: .gregorian).date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])) else { return "" }
+        return d.formatted(.dateTime.day().month(.abbreviated).year())
+    }
+    /// The last whole day before a time limit, which the server gives as the midnight after it.
+    static func lastDay(_ iso: String?, _ zone: String?) -> String {
+        guard let d = date(iso) else { return "" }
+        var style = Date.FormatStyle.dateTime.day().month(.abbreviated).year()
+        style.timeZone = zone.flatMap { TimeZone(identifier: $0) } ?? .current
+        return d.addingTimeInterval(-1).formatted(style)
+    }
     static func when(_ iso: String?) -> String {
         guard let d = date(iso) else { return "" }
         return Calendar.current.isDateInToday(d)

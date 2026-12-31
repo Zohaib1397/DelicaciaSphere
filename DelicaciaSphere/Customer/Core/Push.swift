@@ -21,7 +21,8 @@ final class Push {
 
     /// Without GoogleService-Info.plist there is no push, and the app asks our own server for alerts instead.
     func start() {
-        guard Bundle.main.url(forResource: "GoogleService-Info", withExtension: "plist") != nil else { return }
+        // Both apps carry the file, but it belongs to one of them.
+        guard let file = Bundle.main.url(forResource: "GoogleService-Info", withExtension: "plist"), NSDictionary(contentsOf: file)?["BUNDLE_ID"] as? String == Bundle.main.bundleIdentifier else { return }
         FirebaseApp.configure()
     }
 

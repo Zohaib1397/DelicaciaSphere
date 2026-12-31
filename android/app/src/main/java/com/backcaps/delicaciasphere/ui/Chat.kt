@@ -70,23 +70,28 @@ import kotlinx.coroutines.*
     }
 }
 
+private class KeptChat(val messages: List<ChatMessage>, val older: Boolean, val notice: String?)
+
 @Composable fun ChatScreen(id: Int, title: String) {
     val app = LocalApp.current
     val scope = rememberCoroutineScope()
-    var messages by remember { mutableStateOf<List<ChatMessage>?>(null) }
-    var older by remember { mutableStateOf(false) }
-    var notice by remember { mutableStateOf<String?>(null) }
+    val old = remember { app.kept["chat/$id"]?.value as KeptChat? }
+    var messages by remember { mutableStateOf(old?.messages) }
+    var older by remember { mutableStateOf(old?.older ?: false) }
+    var notice by remember { mutableStateOf(old?.notice) }
     var problem by remember { mutableStateOf<String?>(null) }
     var text by rememberSaveable { mutableStateOf("") }
     val (work, run) = rememberWork()
     fun merge(new: List<ChatMessage>) { messages = (messages.orEmpty() + new).associateBy { it.id }.values.sortedBy { it.id } }
     suspend fun loadNew() {
         val last = messages?.lastOrNull()?.id
+        val visit = app.visit
         try {
             val answer = app.api.get<MessagesAnswer>("chats/$id/messages", if (last != null) mapOf("after" to "$last") else emptyMap())
             if (last == null) older = answer.hasOlder
             merge(answer.messages)
             notice = answer.notice
+            app.keep("chat/$id", KeptChat(messages.orEmpty(), older, notice), visit)
             if (last == null || answer.messages.isNotEmpty()) { app.api.call("PUT", "chats/$id/read"); app.refreshUnread() }
         } catch (e: ApiException) { if (messages == null) problem = e.message }
     }

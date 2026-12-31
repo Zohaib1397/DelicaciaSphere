@@ -50,16 +50,17 @@ import kotlinx.coroutines.*
 
 
 
-private fun Modifier.sheet() = fillMaxSize().background(Canvas).navigationBarsPadding().imePadding()
+fun Modifier.sheet() = fillMaxSize().background(Canvas).navigationBarsPadding().imePadding()
 
 /** The page behind "Deliver to": saved addresses, or a new place on the map. */
 @Composable fun PlacePicker(area: ShopArea? = null, onClose: () -> Unit) {
     val app = LocalApp.current
     val scope = rememberCoroutineScope()
-    var addresses by remember { mutableStateOf<List<Address>?>(null) }
+    @Suppress("UNCHECKED_CAST")
+    var addresses by remember { mutableStateOf((app.kept["addresses"]?.value as List<Address>?)?.takeIf { it.isNotEmpty() }) }
     var map by remember { mutableStateOf(false) }
     var isKnown by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { if (app.isSignedIn) app.attempt { addresses = app.api.get<ListAnswer<Address>>("addresses").data; isKnown = true }; if (addresses == null) addresses = emptyList() }
+    LaunchedEffect(Unit) { if (app.isSignedIn) app.attempt { val visit = app.visit; addresses = app.api.get<ListAnswer<Address>>("addresses").data.also { app.keep("addresses", it, visit) }; isKnown = true }; if (addresses == null) addresses = emptyList() }
     val use: suspend (DeliveryPlace) -> Unit = { place ->
         // A place moved on the map is no longer the saved address it came from.
         val isSaved = place.addressId != null && (!isKnown || addresses.orEmpty().any { DeliveryPlace(it) == place })
@@ -74,7 +75,7 @@ private fun Modifier.sheet() = fillMaxSize().background(Canvas).navigationBarsPa
             val picks = list != null && (list.isEmpty() || map)
             PageHeader("Deliver to", if (picks) "Move the map to your place" else null, onClose, close = true)
             if (list == null) Box(Modifier.padding(16.dp)) { Skeleton() }
-            else if (list.isEmpty() || map) AddressForm(if (map) DeliveryPlace() else app.place ?: DeliveryPlace(), "Deliver here", area, use)
+            else if (list.isEmpty() || map) AddressForm(if (map) DeliveryPlace() else app.place ?: DeliveryPlace(), "Deliver here", area, save = use)
             else Scroll(PaddingValues()) {
                 list.forEach { a -> Row(Modifier.press { scope.launch { use(DeliveryPlace(a)) } }.fillMaxWidth().card().padding(14.dp), verticalAlignment = Alignment.CenterVertically) { AddressLabel(a, Modifier.weight(1f)); if (app.place?.addressId == a.id) Icon(Icons.Default.CheckCircle, "Chosen", tint = accent) } }
                 SoftButton("Somewhere else", icon = Icons.Outlined.Map) { map = true }
@@ -96,7 +97,7 @@ private fun Modifier.sheet() = fillMaxSize().background(Canvas).navigationBarsPa
     var editing by remember { mutableStateOf<DeliveryPlace?>(null) }
     var removing by remember { mutableStateOf<Address?>(null) }
     val (work, run) = rememberWork()
-    val loaded = rememberLoaded { app.api.get<ListAnswer<Address>>("addresses").data }
+    val loaded = rememberLoaded(name = "addresses", alwaysAsks = true) { app.api.get<ListAnswer<Address>>("addresses").data }
 
     Screen("Addresses", "Where we bring your food", bottom = { PrimaryButton("Add new address", icon = Icons.Default.Add) { editing = DeliveryPlace() } }) { padding ->
         Scroll(padding) {
@@ -136,7 +137,7 @@ private fun Modifier.sheet() = fillMaxSize().background(Canvas).navigationBarsPa
 }
 
 /** The map with the pin in the middle, and the address under it. */
-@Composable fun AddressForm(start: DeliveryPlace, title: String, area: ShopArea?, save: suspend (DeliveryPlace) -> Unit) {
+@Composable fun AddressForm(start: DeliveryPlace, title: String, area: ShopArea?, isShop: Boolean = false, save: suspend (DeliveryPlace) -> Unit) {
     val app = LocalApp.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -172,13 +173,13 @@ private fun Modifier.sheet() = fillMaxSize().background(Canvas).navigationBarsPa
         }
         Column(Modifier.weight(1f).scrollable().padding(16.dp), Arrangement.spacedBy(10.dp)) {
             Field(place.details, { place = place.copy(details = it) }, if (finding) "Finding the address…" else "Address", lines = 3, prompt = "Area and road")
-            Field(place.house, { place = place.copy(house = it) }, "House or apartment", Icons.Outlined.Home, prompt = "House 91, floor 2")
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (!isShop) Field(place.house, { place = place.copy(house = it) }, "House or apartment", Icons.Outlined.Home, prompt = "House 91, floor 2")
+            if (!isShop) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Field(place.street, { place = place.copy(street = it) }, "Street", modifier = Modifier.weight(1f), prompt = "Street 5")
                 Field(place.postalCode, { place = place.copy(postalCode = it) }, "Postal code", modifier = Modifier.weight(1f), type = KeyboardType.Number, prompt = "44000")
             }
-            SectionTitle("Save as")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { (listOf("Home", "Work", "Other") + place.label).distinct().forEach { l -> ChipButton(l, icon = when (l) { "Home" -> Icons.Default.Home; "Work" -> Icons.Default.Work; else -> Icons.Default.Place }, soft = place.label != l) { place = place.copy(label = l) } } }
+            if (!isShop) SectionTitle("Save as")
+            if (!isShop) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { (listOf("Home", "Work", "Other") + place.label).distinct().forEach { l -> ChipButton(l, icon = when (l) { "Home" -> Icons.Default.Home; "Work" -> Icons.Default.Work; else -> Icons.Default.Place }, soft = place.label != l) { place = place.copy(label = l) } } }
         }
         Column(Modifier.fillMaxWidth().shadow(12.dp).background(Color.White).padding(16.dp, 12.dp), Arrangement.spacedBy(8.dp)) {
             Problem(work.problem)
@@ -192,7 +193,7 @@ private fun Modifier.sheet() = fillMaxSize().background(Canvas).navigationBarsPa
 }
 
 @SuppressLint("MissingPermission")
-private suspend fun currentPlace(context: Context): Point? {
+suspend fun currentPlace(context: Context): Point? {
     val manager = context.getSystemService(LocationManager::class.java)
     val provider = listOf(LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER).firstOrNull { runCatching { manager.isProviderEnabled(it) }.getOrDefault(false) } ?: return null
     return withTimeoutOrNull(15_000) {

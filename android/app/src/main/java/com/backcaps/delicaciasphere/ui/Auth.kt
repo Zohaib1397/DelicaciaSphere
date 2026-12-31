@@ -37,13 +37,13 @@ class Work { var busy by mutableStateOf(false); var problem by mutableStateOf<St
     var signup by rememberSaveable { mutableStateOf(false) }
     Doodle(Modifier.fillMaxSize()) {
         Column(Modifier.align(Alignment.TopCenter).widthIn(max = 480.dp).fillMaxSize().safeDrawingPadding().scrollable().padding(16.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
-            Image(painterResource(R.drawable.logo), "Delicacia Sphere", Modifier.width(if (signup) 120.dp else 170.dp))
-            AnimatedContent(signup, label = "form") { if (it) Signup { signup = false } else Login { signup = true } }
+            Image(painterResource(R.drawable.logo), if (LocalApp.current.isPartner) "Delicacia Partner" else "Delicacia Sphere", Modifier.width(if (signup) 120.dp else 170.dp))
+            AnimatedContent(signup, label = "form") { if (it && LocalApp.current.isPartner) com.backcaps.delicaciasphere.partner.Apply { signup = false } else if (it) Signup { signup = false } else Login { signup = true } }
         }
     }
 }
 
-@Composable private fun FormTitle(text: String, note: String) = Column(Modifier.padding(bottom = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) { Text(text, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, fontFamily = Jakarta); Text(note, color = Grey, fontSize = 14.sp) }
+@Composable fun FormTitle(text: String, note: String) = Column(Modifier.padding(bottom = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) { Text(text, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, fontFamily = Jakarta); Text(note, color = Grey, fontSize = 14.sp) }
 
 @Composable private fun Login(onSignup: () -> Unit) {
     val app = LocalApp.current
@@ -53,14 +53,14 @@ class Work { var busy by mutableStateOf(false); var problem by mutableStateOf<St
     val (work, run) = rememberWork()
     val submit = { if (login.isBlank() || password.isEmpty()) work.problem = "Enter your email or phone number, and your password." else run { app.login(login.trim(), password) } }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        FormTitle("Welcome back", "Log in to order your favorites")
+        FormTitle("Welcome back", if (app.isPartner) "Log in to your shop or your deliveries" else "Log in to order your favorites")
         Field(login, { login = it }, "Email or phone number", Icons.Outlined.Email, type = KeyboardType.Email, prompt = "you@example.com or 0300 1234567")
         Field(password, { password = it }, "Password", Icons.Outlined.Lock, type = KeyboardType.Password, prompt = "Your password", onDone = submit)
         Problem(work.problem)
         TextButton({ forgot = true }, Modifier.align(Alignment.End)) { Text("Forgot password?", color = Grey) }
         PrimaryButton("Login", busy = work.busy, onClick = submit)
-        SoftButton("Continue as Guest") { app.continueAsGuest() }
-        TextButton(onSignup) { Text("Don't have an account? Signup") }
+        if (app.isPartner) SoftButton("Join as a shop or driver", onClick = onSignup)
+        else { SoftButton("Continue as Guest") { app.continueAsGuest() }; TextButton(onSignup) { Text("Don't have an account? Signup") } }
     }
     if (forgot) ForgotPassword(login.takeIf { '@' in it }.orEmpty()) { forgot = false }
 }

@@ -33,8 +33,13 @@ import org.robolectric.shadows.ShadowLooper
 
 /** The offline demo answers, the same ones the iPhone app shows with `--demo`. Written by demo/build.py. */
 object Demo {
-    private val answers = Json.parseToJsonElement(Demo::class.java.getResource("/demo.json")!!.readText()).jsonObject
-    fun answer(method: String, path: String): String {
+    private fun read(file: String) = Json.parseToJsonElement(Demo::class.java.getResource(file)!!.readText()).jsonObject
+    private val answers = read("/demo.json")
+    private val partner by lazy { read("/partner.json") }
+    /** The Partner app's answers, for "shop" or "driver". Written by demo/partner.py. */
+    fun partner(side: String): (String, String) -> String = { method, path -> answer(method, path, partner[side]!!.jsonObject) }
+    fun answer(method: String, path: String) = answer(method, path, answers)
+    private fun answer(method: String, path: String, answers: kotlinx.serialization.json.JsonObject): String {
         val parts = path.split('/')
         return (answers["$method $path"] ?: answers.entries.firstOrNull { (key, _) ->
             val pattern = key.substringAfter(' ').split('/')

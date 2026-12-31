@@ -77,18 +77,25 @@ import kotlinx.coroutines.*
     val app = LocalApp.current
     val scope = rememberCoroutineScope()
     var text by rememberSaveable { mutableStateOf("") }
-    var results by remember { mutableStateOf<SearchResults?>(null) }
-    var recent by remember { mutableStateOf(emptyList<String>()) }
-    var dishes by remember { mutableStateOf(emptyList<DishCard>()) }
+    var results by remember { mutableStateOf(app.kept["search/${text.trim()}"]?.value as SearchResults?) }
+    @Suppress("UNCHECKED_CAST")
+    var recent by remember { mutableStateOf(app.kept["recent"]?.value as List<String>? ?: emptyList()) }
+    var dishes by remember { mutableStateOf((app.kept["home"]?.value as HomeAnswer?)?.dishes.orEmpty().take(6)) }
     var problem by remember { mutableStateOf<String?>(null) }
     val query = text.trim()
 
-    suspend fun loadRecent() { if (app.isSignedIn) app.attempt { recent = app.api.get<ListAnswer<String>>("search/recent").data } }
+    suspend fun loadRecent() { if (app.isSignedIn) app.attempt { val visit = app.visit; recent = app.api.get<ListAnswer<String>>("search/recent").data.also { app.keep("recent", it, visit) } } }
     suspend fun search(path: String) {
-        try { results = app.api.get<SearchResults>(path, mapOf("q" to query)).also { app.favoriteIds += it.favoriteIds }; problem = null } catch (e: ApiException) { problem = e.message }
+        val visit = app.visit
+        try { results = app.api.get<SearchResults>(path, mapOf("q" to query)).also { app.favoriteIds += it.favoriteIds; app.keep("search/$query", it, visit) }; problem = null } catch (e: ApiException) { problem = e.message }
     }
-    LaunchedEffect(Unit) { loadRecent(); app.attempt { dishes = app.api.get<HomeAnswer>("home").dishes.take(6) } }
-    LaunchedEffect(query) { if (query.length < 2) results = null else { delay(350); search("search/live") } }
+    LaunchedEffect(Unit) { loadRecent(); if (dishes.isEmpty()) app.attempt { dishes = app.api.get<HomeAnswer>("home").dishes.take(6) } }
+    LaunchedEffect(query) { 
+        val kept = app.kept["search/$query"]
+        if (query.length < 2) results = null
+        else if (kept?.isFresh == true) results = kept.value as SearchResults
+        else { delay(350); search("search/live") }
+     }
 
     Screen("Search") { padding ->
         Scroll(padding, 840.dp) {
@@ -106,7 +113,7 @@ import kotlinx.coroutines.*
                 if (recent.isNotEmpty()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         SectionTitle("Recent searches", Modifier.weight(1f))
-                        ChipButton("Clear", soft = true) { scope.launch { try { app.api.call("DELETE", "search/recent"); recent = emptyList() } catch (e: ApiException) { app.show(e) } } }
+                        ChipButton("Clear", soft = true) { scope.launch { try { app.api.call("DELETE", "search/recent"); recent = emptyList(); app.kept.remove("recent") } catch (e: ApiException) { app.show(e) } } }
                     }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { recent.forEach { word -> Box(Modifier.press { text = word }.background(Color.White, CircleShape).border(0.8.dp, Line, CircleShape).padding(14.dp, 9.dp)) { Fact(Icons.Default.History, word) } } }
                 }
@@ -118,9 +125,9 @@ import kotlinx.coroutines.*
 
 @Composable fun ReviewsScreen(slug: String) {
     val app = LocalApp.current
-    var rating by remember { mutableStateOf<RatingSummary?>(null) }
-    val pages = remember { Pages<Review>({ it.id }) { page -> app.api.get<ReviewsAnswer>("shops/$slug/reviews", mapOf("page" to "$page")).let { rating = it.rating; PagedAnswer(it.data, it.meta) } } }
-    LaunchedEffect(Unit) { pages.reload() }
+    var rating by remember { mutableStateOf(app.kept["rating/$slug"]?.value as RatingSummary?) }
+    val visit = app.visit
+    val pages = rememberPages("reviews/$slug") { Pages<Review>({ it.id }) { page -> app.api.get<ReviewsAnswer>("shops/$slug/reviews", mapOf("page" to "$page")).let { rating = it.rating; app.keep("rating/$slug", it.rating, visit); PagedAnswer(it.data, it.meta) } } }
     Screen("Reviews") { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(16.dp, 6.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             rating?.let { r ->

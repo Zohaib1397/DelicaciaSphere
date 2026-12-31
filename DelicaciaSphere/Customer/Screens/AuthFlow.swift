@@ -6,6 +6,7 @@
 import SwiftUI
 
 struct AuthFlow: View {
+    @Environment(AppSession.self) private var session
     @State private var showsSignup = false
     var body: some View {
         ZStack {
@@ -15,7 +16,8 @@ struct AuthFlow: View {
                     Image("Logo").resizable().scaledToFit().frame(maxWidth: showsSignup ? 120 : 180)
                         .shadow(color: .black.opacity(0.18), radius: 16, y: 6)
                         .accessibilityLabel("Delicacia Sphere")
-                    if showsSignup {
+                    if showsSignup, session.isPartner { ApplyForm(showsSignup: $showsSignup) }
+                    else if showsSignup {
                         SignupForm(showsSignup: $showsSignup).transition(.move(edge: .trailing).combined(with: .opacity))
                     } else {
                         LoginForm(showsSignup: $showsSignup).transition(.move(edge: .leading).combined(with: .opacity))
@@ -29,7 +31,7 @@ struct AuthFlow: View {
     }
 }
 
-private struct FormTitle: View {
+struct FormTitle: View {
     let text: String
     let note: String
     var body: some View {
@@ -52,7 +54,7 @@ private struct LoginForm: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            FormTitle(text: "Welcome back", note: "Log in to order your favorites")
+            FormTitle(text: "Welcome back", note: session.isPartner ? "Log in to your shop or your deliveries" : "Log in to order your favorites")
             FormField(title: "Email or phone number", prompt: "you@example.com or 0300 1234567", icon: "envelope", text: $login)
                 .textContentType(.username).autocorrectionDisabled().textInputAutocapitalization(.never)
             FormField(title: "Password", prompt: "Your password", icon: "lock", isSecret: true, text: $password)
@@ -60,12 +62,14 @@ private struct LoginForm: View {
             FormProblem(text: problem)
             Button("Forgot password?") { showsForgot = true }.foregroundStyle(Theme.muted).frame(maxWidth: .infinity, alignment: .trailing)
             PrimaryButton(title: "Login", isBusy: isBusy, action: submit)
-            SoftButton(title: "Continue as Guest") { session.continueAsGuest() }
-            HStack(spacing: 4) {
-                Text("Don't have an account?").foregroundStyle(Theme.muted)
-                Button { withAnimation { showsSignup = true } } label: { Text("Signup").fontWeight(.semibold) }
+            if session.isPartner { SoftButton(title: "Join as a shop or driver") { withAnimation { showsSignup = true } } } else {
+                SoftButton(title: "Continue as Guest") { session.continueAsGuest() }
+                HStack(spacing: 4) {
+                    Text("Don't have an account?").foregroundStyle(Theme.muted)
+                    Button { withAnimation { showsSignup = true } } label: { Text("Signup").fontWeight(.semibold) }
+                }
+                .padding(.top, 8)
             }
-            .padding(.top, 8)
         }
         .font(Theme.font(.subheadline))
         .sheet(isPresented: $showsForgot) { ForgotPassword(email: login.contains("@") ? login : "").presentationDetents([.medium]) }

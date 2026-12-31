@@ -26,7 +26,7 @@ struct ProfileTab: View {
                     }
                     .card()
                     if session.needsEmailVerification { VerifyEmailBanner() }
-                    group { row("Personal info", "person.fill", Theme.teal, .personalInfo); row("Addresses", "mappin.and.ellipse", Color(hex: 0x4361EE), .addresses) }
+                    group { row("Personal info", "person.fill", Theme.teal, .personalInfo); if !session.isPartner { row("Addresses", "mappin.and.ellipse", Color(hex: 0x4361EE), .addresses) } }
                 } else {
                     VStack(spacing: 10) {
                         Image("Logo").resizable().scaledToFit().frame(width: 110).accessibilityHidden(true)
@@ -38,8 +38,9 @@ struct ProfileTab: View {
                     .multilineTextAlignment(.center).card()
                 }
                 group {
-                    row("My orders", "list.clipboard.fill", Theme.amber, .orders)
-                    if session.isSignedIn { row("Favorites", "heart.fill", Theme.danger, .favorites); row("Notifications", "bell.fill", Color(hex: 0x6D4AFF), .notifications, badge: session.unread.notifications) }
+                    if session.isPartner { if session.isShop { row("Shop profile", "storefront.fill", Color(hex: 0x4361EE), .shopProfile); row("Orders and delivery", "scooter", Theme.success, .shopDelivery); row("My drivers", "person.2.fill", Theme.teal, .ownDrivers); row("Payments", "banknote.fill", Theme.amber, .payments); row("Account", "wallet.bifold.fill", Theme.success, .shopAccount); row("Reviews", "star.fill", Theme.amber, .shopReviews) } else { row("Wallet", "wallet.bifold.fill", Theme.amber, .wallet) } }
+                    else { row("My orders", "list.clipboard.fill", Theme.amber, .orders); if session.isSignedIn { row("Favorites", "heart.fill", Theme.danger, .favorites) } }
+                    if session.isSignedIn { row("Notifications", "bell.fill", Color(hex: 0x6D4AFF), .notifications, badge: session.unread.notifications) }
                     row("Help", "questionmark.circle.fill", Theme.success, .help)
                 }
                 if session.isSignedIn {
@@ -117,7 +118,8 @@ struct PersonalInfoScreen: View {
                     .card()
                     if session.needsEmailVerification { SoftButton(title: "Correct my email", icon: "pencil") { showsEmail = true } }
                     SoftButton(title: "Change password", icon: "lock") { showsPassword = true }
-                    SoftButton(title: "Delete my account", icon: "trash", isRed: true) { showsDelete = true }
+                    // Shops and drivers ask our team, because money may still be owed.
+                    if !session.isPartner { SoftButton(title: "Delete my account", icon: "trash", isRed: true) { showsDelete = true } }
                 }
             }
             .padding(.horizontal, 16).padding(.vertical, 6).readableWidth()
@@ -214,6 +216,15 @@ struct UserPicture: View {
 }
 
 extension UIImage {
+    /// The whole picture, at most this many pixels on its long side.
+    func wideJPEG(most: CGFloat) -> Data? {
+        let long = max(size.width, size.height)
+        guard long > 0 else { return nil }
+        let scale = min(1, most / long), new = CGSize(width: size.width * scale, height: size.height * scale)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: new, format: format).jpegData(withCompressionQuality: 0.85) { _ in draw(in: CGRect(origin: .zero, size: new)) }
+    }
     /// The middle of the picture, small enough to send quickly.
     func squareJPEG(side: CGFloat) -> Data? {
         let short = min(size.width, size.height)
@@ -272,7 +283,7 @@ struct HelpScreen: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 12) {
-                Loader(key: 0, value: $faqs, load: load) { faqs in
+                Loader(key: 0, name: "faqs", value: $faqs, load: load) { faqs in
                     if faqs.isEmpty { EmptyState(icon: "questionmark.bubble", title: "No questions here yet", text: "Our team is happy to help you in a chat.") }
                     ForEach(faqs) { faq in
                         Button { withAnimation(.snappy) { open = open == faq.id ? nil : faq.id } } label: {
@@ -335,7 +346,7 @@ struct FavoritesScreen: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
-                Loader(key: session.reloadKey, value: $dishes, load: load) { dishes in
+                Loader(key: session.reloadKey, name: "favorites", alwaysAsks: true, value: $dishes, load: load) { dishes in
                     let shown = dishes.filter { session.favoriteIds.contains($0.id) }
                     if shown.isEmpty { EmptyState(icon: "heart", title: "No favorites yet", text: "Tap the heart on a dish to keep it here.") }
                     DishGrid(dishes: shown)
@@ -360,7 +371,7 @@ struct NotificationsScreen: View {
         ScrollView {
             VStack(spacing: 14) {
                 if session.isSignedIn {
-                    Loader(key: 0, value: $list, load: load) { list in
+                    Loader(key: 0, name: "notifications", alwaysAsks: true, value: $list, load: load) { list in
                         if list.isEmpty { EmptyState(icon: "bell", title: "Nothing new", text: "News about your orders shows up here.") }
                         ForEach(list) { item in
                             Button { if let number = item.orderNumber { nav.push(.order(number)) } } label: {

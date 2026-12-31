@@ -142,26 +142,24 @@ import kotlinx.coroutines.*
 
 @Composable fun CheckoutScreen(onPlaced: (String) -> Unit, onHome: () -> Unit) {
     val app = LocalApp.current
-    var name by rememberSaveable { mutableStateOf("") }
-    var phone by rememberSaveable { mutableStateOf("") }
-    var table by rememberSaveable { mutableStateOf("") }
-    var note by rememberSaveable { mutableStateOf("") }
-    var saves by rememberSaveable { mutableStateOf(true) }
+    val draft = app.draft
     var places by remember { mutableStateOf(false) }
     var placed by remember { mutableStateOf<Order?>(null) }
     val (work, run) = rememberWork()
-    val loaded = rememberLoaded(app.reloadKey) {
+    // The kept page is shown again only for the bucket it was made for.
+    val holds = { info: CheckoutInfo -> app.bucket.let { it != null && it.total == info.bucket.total && it.itemCount == info.bucket.itemCount && it.deliveryType == info.bucket.deliveryType && it.shop?.id == info.bucket.shop?.id } }
+    val loaded = rememberLoaded(app.reloadKey, name = "checkout", alwaysAsks = true, holds = holds) {
         app.api.get<CheckoutInfo>("checkout").also {
             app.bucket = it.bucket
-            if (name.isEmpty()) name = it.customer?.name.orEmpty()
-            if (phone.isEmpty()) phone = Show.localPhone(it.customer?.phone.orEmpty()).drop(1)
+            if (draft.name.isEmpty()) draft.name = it.customer?.name.orEmpty()
+            if (draft.phone.isEmpty()) draft.phone = Show.localPhone(it.customer?.phone.orEmpty()).drop(1)
         }
     }
     placed?.let { order ->
         androidx.activity.compose.BackHandler { onHome() }
         Column(Modifier.fillMaxSize().background(Canvas).safeDrawingPadding().padding(16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
             Spacer(Modifier.weight(1f))
-            Icon(Icons.Default.Verified, null, Modifier.size(150.dp), Green)
+            Motion(R.raw.anim_success, Modifier.size(230.dp), once = true)
             Text("Order placed", fontSize = 26.sp, fontWeight = FontWeight.Bold, fontFamily = Jakarta)
             Text(if (order.isDelivery) "Your order will be delivered soon. Inshallah" else "The shop has your order. Inshallah it will be ready soon.", color = Grey, textAlign = TextAlign.Center)
             Small("Order ${order.orderNumber}")
@@ -173,6 +171,7 @@ import kotlinx.coroutines.*
     }
 
     fun confirm(info: CheckoutInfo) {
+        val name = draft.name; val phone = draft.phone; val table = draft.table; val note = draft.note
         val body = mutableMapOf<String, Any?>("delivery_type" to info.bucket.deliveryType, "customer_name" to name.trim(), "customer_phone" to Show.localPhone(phone))
         if (name.isBlank() || phone.isBlank()) { work.problem = "Enter your name and phone number."; return }
         when (info.bucket.deliveryType) {
@@ -185,12 +184,12 @@ import kotlinx.coroutines.*
                         if (place.latitude != null) body["pin"] = mapOf("latitude" to place.latitude, "longitude" to place.longitude)
                         else if (info.needsPin) { work.problem = "This address has no place on the map. Edit it and set the pin."; return }
                     }
-                } else { body["address"] = place.body(); if (app.isSignedIn) body["save_address"] = saves }
+                } else { body["address"] = place.body(); if (app.isSignedIn) body["save_address"] = draft.savesAddress }
             }
             "dine_in" -> { if (table.isBlank()) { work.problem = "Enter your table number."; return }; body["table_number"] = table.trim() }
         }
         if (note.isNotBlank()) body["additional_info"] = note.trim().take(500)
-        run { try { placed = app.api.post<OrderOnly>("checkout", body).order } finally { withContext(NonCancellable) { app.refreshBucket() } } }
+        run { try { placed = app.api.post<OrderOnly>("checkout", body).order; draft.table = ""; draft.note = "" } finally { withContext(NonCancellable) { app.refreshBucket() } } }
     }
 
     val info = loaded.value
@@ -214,15 +213,15 @@ import kotlinx.coroutines.*
                     when (bucket.deliveryType) {
                         "delivery" -> {
                             DeliverTo { places = true }
-                            if (app.isSignedIn && app.place != null && app.place?.addressId == null) Row(verticalAlignment = Alignment.CenterVertically) { Text("Save this address for next time", Modifier.weight(1f)); Switch(saves, { saves = it }) }
+                            if (app.isSignedIn && app.place != null && app.place?.addressId == null) Row(verticalAlignment = Alignment.CenterVertically) { Text("Save this address for next time", Modifier.weight(1f)); Toggle(draft.savesAddress, { draft.savesAddress = it }) }
                         }
-                        "dine_in" -> Field(table, { table = it }, "Table number", Icons.Outlined.TableRestaurant, prompt = "As written on your table")
+                        "dine_in" -> Field(draft.table, { draft.table = it }, "Table number", Icons.Outlined.TableRestaurant, prompt = "As written on your table")
                         else -> Text("Pick it up from ${bucket.shop?.name ?: "the shop"} when it is ready.", color = Grey)
                     }
                     SectionTitle("Your details")
-                    Field(name, { name = it }, "Full name", Icons.Outlined.Person, prompt = "Ayesha Khan")
-                    Field(phone, { phone = it }, "Phone number", type = KeyboardType.Phone, prefix = "+92", prompt = "3XX XXXXXXX")
-                    Field(note, { note = it }, "Anything else?", lines = 4, prompt = "Ring the bell, leave it at the gate…")
+                    Field(draft.name, { draft.name = it }, "Full name", Icons.Outlined.Person, prompt = "Ayesha Khan")
+                    Field(draft.phone, { draft.phone = it }, "Phone number", type = KeyboardType.Phone, prefix = "+92", prompt = "3XX XXXXXXX")
+                    Field(draft.note, { draft.note = it }, "Anything else?", lines = 4, prompt = "Ring the bell, leave it at the gate…")
                     bucket.problems.forEach { Problem(it) }
                 }
             }

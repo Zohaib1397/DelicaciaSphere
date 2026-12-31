@@ -13,15 +13,16 @@ Food delivery apps for iPhone and Android, on the staging API at
 - `DelicaciaSphere/Customer/` – the iPhone app. `Core` has the API client, session and live updates; the Partner app can use it as it is. `Components` and `Screens` are the interface.
 - `android/` – the Android app in Kotlin and Jetpack Compose, split the same way into `core` and `ui`.
 - `art/` – the vector drawings of drinks, ingredients, toppings and meals. `python3 art/build.py` writes them for both apps, with the table that finds one by name.
-- `demo/` – `python3 demo/build.py` writes the sample answers behind the offline demo and the Android screen test.
+- `demo/` – `python3 demo/build.py` (customer) and `python3 demo/partner.py` (shop and driver) write the sample answers behind the offline demo and the Android screen tests.
+- `DelicaciaSphere/Partner/` and `android/…/partner/` – the Partner app for shops and drivers. It is the target `DelicaciaPartner` on iPhone and the flavor `partner` on Android.
 - The older sample screens (`FoodDetailScreen`, `Homescreen`, `Practice`, …) are still in the iPhone project but the app no longer opens them.
 
 ## Running
 
 - iPhone: open `DelicaciaSphere.xcodeproj` and run the `DelicaciaSphere` scheme (iOS 18 or later).
-- Android: open `android/` in Android Studio, or run `./gradlew :app:installDebug` there with JDK 17 (Android 8 or later).
-- Offline demo on iPhone (debug builds): add the launch argument `--demo`, or `--demo order`, `--demo track`, `--demo chat`… to open one screen (the list is in `Demo.swift`). Nothing reaches the server.
-- Android tests: `./gradlew :app:testDebugUnitTest`. One browses staging as a guest and never places an order. `ScreensTest` draws every screen into `android/app/build/screens`, without an emulator.
+- Android: open `android/` in Android Studio, or run `./gradlew :app:installCustomerDebug` or `:app:installPartnerDebug` there with JDK 17 (Android 8 or later).
+- Offline demo on iPhone (debug builds): add the launch argument `--demo`, or `--demo order`, `--demo track`, `--demo chat`… to open one screen (the list is in `Demo.swift`). The Partner app opens a shop, or a driver with `--driver`. Nothing reaches the server.
+- Android tests: `./gradlew :app:testCustomerDebugUnitTest`, for both apps. One browses staging as a guest and never places an order. `ScreensTest` draws every screen into `android/app/build/screens`, without an emulator.
 
 The API address is `API.baseURL` in `API.swift` and `API_URL` in `android/app/build.gradle.kts`.
 
@@ -32,7 +33,7 @@ The API address is `API.baseURL` in `API.swift` and `API_URL` in `android/app/bu
 - A shop or driver who logs in is logged out again and sees "Please use the Partner app".
 - Live updates use the Pusher protocol. Guests refresh on a timer.
 - Notifications come through Firebase, which is used for nothing else. After sign-in the phone sends its address to `POST /push/devices`, and removes it on sign-out. Until the first push arrives, the app also asks our own server (`GET /notifications?after=`) on a live event or in the background, so nobody misses news where Firebase does not work. The code is `Push` and `Alerts`, in Swift and Kotlin.
-- The Firebase files go in `android/app/google-services.json` and `DelicaciaSphere/GoogleService-Info.plist`. Both apps build and run without them, without push. They are not in this public repository; download them from the Firebase project `delicacia-staging`.
+- The Firebase files go in `android/app/src/customer/google-services.json` and `DelicaciaSphere/GoogleService-Info.plist`. Both apps build and run without them, without push. They are not in this public repository; download them from the Firebase project `delicacia-staging`.
 - The Android release is signed when `../DelicaciaSphere-signing/keystore.properties` exists beside this folder (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`). Never commit the key.
 - Newer endpoints may not be on the server yet. A 404 shows a plain message, or the older way is used.
 

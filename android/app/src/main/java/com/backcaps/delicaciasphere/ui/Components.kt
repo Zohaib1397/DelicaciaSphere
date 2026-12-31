@@ -158,6 +158,10 @@ fun Modifier.card(shape: androidx.compose.ui.graphics.Shape = cardShape) = shado
         colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = Color.White, focusedContainerColor = Color.White, unfocusedBorderColor = Line, unfocusedLeadingIconColor = Grey, focusedLeadingIconColor = accent, unfocusedTrailingIconColor = Grey))
 }
 
+/** A switch that also looks usable while it is off. */
+@Composable fun Toggle(on: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) =
+    Switch(on, onChange, modifier, enabled = enabled, colors = SwitchDefaults.colors(uncheckedThumbColor = Color.White, uncheckedTrackColor = Grey.copy(alpha = 0.55f), uncheckedBorderColor = Color.Transparent, disabledUncheckedThumbColor = Color.White, disabledUncheckedTrackColor = Grey.copy(alpha = 0.18f), disabledUncheckedBorderColor = Color.Transparent))
+
 @Composable fun Problem(text: String?) { if (text != null) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { Icon(Icons.Default.Error, null, Modifier.size(17.dp), Red); Small(text, color = Red) } }
 
 /** The stars of a shop. A shop nobody rated yet says so instead of showing a star. */
@@ -177,12 +181,12 @@ fun Modifier.card(shape: androidx.compose.ui.graphics.Shape = cardShape) = shado
     Box(Modifier.size(6.dp).background(color, CircleShape))
     Text(if (open) "Open now" else "Closed", color = color, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold)
 }
-@Composable fun CountBadge(count: Int, modifier: Modifier = Modifier) { if (count > 0) Text(if (count > 99) "99+" else "$count", modifier.background(Color.White, CircleShape).padding(1.5.dp).background(Red, CircleShape).defaultMinSize(17.dp).padding(horizontal = 4.dp), Color.White, fontSize = 10.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center) }
+@Composable fun CountBadge(count: Int, modifier: Modifier = Modifier) { if (count > 0) Text(if (count > 99) "99+" else "$count", modifier.bounceOn(count).background(Color.White, CircleShape).padding(1.5.dp).background(Red, CircleShape).defaultMinSize(17.dp).padding(horizontal = 4.dp), Color.White, fontSize = 10.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center) }
 
 /** Soft rings around a symbol, a line on what is missing, and what to do about it. */
 @Composable fun Empty(icon: ImageVector, title: String, text: String, action: Pair<String, () -> Unit>? = null) =
     Column(Modifier.fillMaxWidth().padding(vertical = 36.dp, horizontal = 24.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
-        Box(Modifier.size(116.dp).background(accent.copy(alpha = 0.06f), CircleShape), Alignment.Center) { Box(Modifier.size(82.dp).background(accent.copy(alpha = 0.10f), CircleShape), Alignment.Center) { Icon(icon, null, Modifier.size(32.dp), accent) } }
+        Box(Modifier.size(116.dp).background(accent.copy(alpha = 0.06f), CircleShape), Alignment.Center) { Box(Modifier.size(82.dp).background(accent.copy(alpha = 0.10f), CircleShape), Alignment.Center) { }; motionFor(icon)?.let { Motion(it, Modifier.size(104.dp)) } ?: Icon(icon, null, Modifier.size(32.dp), accent) }
         Text(title, Modifier.padding(top = 8.dp), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
         Text(text, color = Grey, fontSize = 14.sp, textAlign = TextAlign.Center)
         action?.let { (label, run) -> ChipButton(label, Modifier.padding(top = 8.dp), onClick = run) }
@@ -204,24 +208,29 @@ fun Modifier.card(shape: androidx.compose.ui.graphics.Shape = cardShape) = shado
 }
 
 /** Something loaded from the API, with its problem and a way to load it again. */
-class Loaded<T>(private val load: suspend () -> T) {
+class Loaded<T>(private val load: suspend () -> T, private val keep: (T) -> Unit = {}) {
     var value by mutableStateOf<T?>(null)
     var problem by mutableStateOf<String?>(null)
-    suspend fun reload() { try { value = load(); problem = null } catch (e: ApiException) { problem = e.message } }
+    /** Takes an answer that came with a change. */
+    fun set(new: T) { value = new; problem = null; keep(new) }
+    suspend fun reload() { try { set(load()) } catch (e: ApiException) { problem = e.message } }
 }
-/** With a [name] the answer is kept, so the page opens with it next time. It is asked for again when [keys] changed or it is no longer fresh. */
+/**
+ * With a [name] the answer is kept, so the page opens with it next time, unless it no longer [holds].
+ * It is asked for again, without grey shapes, when [keys] changed, when it is no longer fresh, or always for what changes by itself.
+ */
 @Suppress("UNCHECKED_CAST")
-@Composable fun <T> rememberLoaded(vararg keys: Any?, name: String? = null, alwaysAsks: Boolean = false, load: suspend () -> T): Loaded<T> {
+@Composable fun <T> rememberLoaded(vararg keys: Any?, name: String? = null, alwaysAsks: Boolean = false, holds: (T) -> Boolean = { true }, load: suspend () -> T): Loaded<T> {
     val app = LocalApp.current
-    val loaded = remember { Loaded(load).apply { value = name?.let { app.kept[it]?.value as T? } } }
+    val now by rememberUpdatedState(keys.toList())
+    val loaded = remember {
+        val visit = app.visit
+        Loaded(load) { if (name != null && it != null) app.keep(name, it, visit, now) }.apply { value = name?.let { app.kept[it]?.value as T? }?.takeIf(holds) }
+    }
     LaunchedEffect(*keys) {
         val kept = name?.let { app.kept[it] }
-        if (kept != null && !alwaysAsks && kept.isFresh && kept.keys == keys.toList()) return@LaunchedEffect
-        val turn = app.reloadKey
+        if (loaded.value != null && kept != null && !alwaysAsks && kept.isFresh && kept.keys == keys.toList()) return@LaunchedEffect
         loaded.reload()
-        val value = loaded.value
-        // Not kept when the customer signed out or moved meanwhile.
-        if (name != null && value != null && turn == app.reloadKey && loaded.problem == null) app.kept[name] = Kept(value, keys.toList())
     }
     return loaded
 }
@@ -232,9 +241,9 @@ class Loaded<T>(private val load: suspend () -> T) {
     val pages = remember(name) { app.kept[name]?.value as Pages<T>? ?: make() }
     LaunchedEffect(pages) {
         if (pages.items != null && !alwaysAsks && app.kept[name]?.isFresh == true) return@LaunchedEffect
-        val turn = app.reloadKey
-        pages.reload()
-        if (pages.items != null && turn == app.reloadKey && pages.problem == null) app.kept[name] = Kept(pages, emptyList())
+        val visit = app.visit
+        pages.refresh()
+        if (pages.items != null && pages.problem == null) app.keep(name, pages, visit)
     }
     return pages
 }
@@ -250,7 +259,17 @@ class Pages<T>(private val id: (T) -> Any, private val fetch: suspend (Int) -> P
     var next by mutableStateOf<Int?>(1)
     var problem by mutableStateOf<String?>(null)
     private var loading = false
-    suspend fun reload() { next = 1; loading = false; more() }
+    /** Asks for the first page again, and keeps what the customer already scrolled to. */
+    suspend fun refresh() {
+        val old = items ?: run { next = 1; loading = false; more(); return }
+        loading = true
+        try {
+            val answer = fetch(1)
+            items = (answer.data + if (old.size > answer.data.size) old else emptyList()).distinctBy(id)
+            if (old.size <= answer.data.size) next = if (answer.meta.lastPage > 1) 2 else null
+            problem = null
+        } catch (_: ApiException) { /* The old list stays. */ } finally { loading = false }
+    }
     suspend fun more() {
         val page = next ?: return
         if (loading) return
@@ -340,7 +359,7 @@ fun <T> LazyListScope.pageEnd(pages: Pages<T>) = item(key = "end-${pages.items?.
 @Composable fun Heart(id: Int, modifier: Modifier = Modifier, size: Dp = 42.dp) {
     val app = LocalApp.current
     val on = id in app.favoriteIds
-    RoundIcon(if (on) Icons.Default.Favorite else Icons.Default.FavoriteBorder, if (on) "Remove from favorites" else "Add to favorites", modifier, size = size, tint = if (on) Red else Grey) { app.toggleFavorite(id) }
+    RoundIcon(if (on) Icons.Default.Favorite else Icons.Default.FavoriteBorder, if (on) "Remove from favorites" else "Add to favorites", modifier.bounceOn(on), size = size, tint = if (on) Red else Grey) { app.toggleFavorite(id) }
 }
 
 @Composable fun DishGrid(dishes: List<DishCard>) = BoxWithConstraints {
@@ -373,7 +392,7 @@ fun <T> LazyListScope.pageEnd(pages: Pages<T>) = item(key = "end-${pages.items?.
     Icon(icon, null, Modifier.size(15.dp), color); Text(text, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = Grey, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
-@Composable fun BillRow(title: String, amount: String, minus: Boolean = false, total: Boolean = false) = Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+@Composable fun BillRow(title: String, amount: String, minus: Boolean = false, total: Boolean = false, taken: Boolean = false) = Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
     Text(title, fontSize = if (total) 15.5.sp else 14.sp, fontWeight = if (total) FontWeight.SemiBold else FontWeight.Normal, color = if (minus) Green else if (total) Ink else Grey)
-    if (total) Money(amount, 18) else Text((if (minus) "– " else "") + Show.money(amount), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = if (minus) Green else Ink)
+    if (total) Money(amount, 18) else Text((if (minus || taken) "– " else "") + Show.money(amount), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = if (minus) Green else Ink)
 }

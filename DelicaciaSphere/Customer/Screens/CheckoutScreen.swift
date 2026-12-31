@@ -8,11 +8,6 @@ import SwiftUI
 struct CheckoutScreen: View {
     @Environment(AppSession.self) private var session
     @State private var info: CheckoutInfo?
-    @State private var name = ""
-    @State private var phone = ""
-    @State private var table = ""
-    @State private var note = ""
-    @State private var savesAddress = true
     @State private var showsPlaces = false
     @State private var problem: String?
     @State private var isBusy = false
@@ -25,7 +20,7 @@ struct CheckoutScreen: View {
     private var form: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Loader(key: session.reloadKey, value: $info, load: load) { info in fields(info) }
+                Loader(key: session.reloadKey, name: "checkout", alwaysAsks: true, holds: isCurrent, value: $info, load: load) { info in fields(info) }
             }
             .padding(.horizontal, 16).padding(.vertical, 6).readableWidth()
         }
@@ -35,8 +30,15 @@ struct CheckoutScreen: View {
         .sheet(isPresented: $showsPlaces) { PlacePicker(shopArea: info?.shopArea) }
     }
 
+    /// The kept page is shown again only for the bucket it was made for.
+    private func isCurrent(_ info: CheckoutInfo) -> Bool {
+        guard let now = session.bucket else { return false }
+        return now.total == info.bucket.total && now.itemCount == info.bucket.itemCount && now.deliveryType == info.bucket.deliveryType && now.shop?.id == info.bucket.shop?.id
+    }
+
     @ViewBuilder private func fields(_ info: CheckoutInfo) -> some View {
         let bucket = info.bucket
+        @Bindable var draft = session.draft
         Heading("Payment")
         HStack(spacing: 14) {
             Image("cod").resizable().scaledToFit().padding(6).frame(width: 66, height: 54).background(Theme.canvas, in: .rect(cornerRadius: 12))
@@ -52,27 +54,29 @@ struct CheckoutScreen: View {
         switch bucket.deliveryType {
         case "delivery":
             DeliverToRow { showsPlaces = true }
-            if session.isSignedIn, let place = session.place, place.addressId == nil { Toggle("Save this address for next time", isOn: $savesAddress).font(Theme.font(.subheadline)) }
-        case "dine_in": FormField(title: "Table number", prompt: "As written on your table", icon: "table.furniture", text: $table)
+            if session.isSignedIn, let place = session.place, place.addressId == nil { Toggle("Save this address for next time", isOn: $draft.savesAddress).font(Theme.font(.subheadline)) }
+        case "dine_in": FormField(title: "Table number", prompt: "As written on your table", icon: "table.furniture", text: $draft.table)
         default: Text("Pick it up from \(bucket.shop?.name ?? "the shop") when it is ready.").font(Theme.font(.subheadline)).foregroundStyle(Theme.muted)
         }
         Heading("Your details")
-        FormField(title: "Full name", prompt: "Ayesha Khan", icon: "person", text: $name).textContentType(.name)
-        FormField(title: "Phone number", prompt: "3XX XXXXXXX", prefix: "+92", text: $phone).keyboardType(.phonePad).textContentType(.telephoneNumber)
-        FormField(title: "Anything else?", prompt: "Ring the bell, leave it at the gate…", lines: 4, text: $note)
+        FormField(title: "Full name", prompt: "Ayesha Khan", icon: "person", text: $draft.name).textContentType(.name)
+        FormField(title: "Phone number", prompt: "3XX XXXXXXX", prefix: "+92", text: $draft.phone).keyboardType(.phonePad).textContentType(.telephoneNumber)
+        FormField(title: "Anything else?", prompt: "Ring the bell, leave it at the gate…", lines: 4, text: $draft.note)
         ForEach(bucket.problems, id: \.self) { FormProblem(text: $0) }
     }
 
     private func load() async throws -> CheckoutInfo {
         let answer: CheckoutInfo = try await session.api.get("checkout")
         session.bucket = answer.bucket
-        if name.isEmpty { name = answer.customer?.name ?? "" }
-        if phone.isEmpty { phone = String(PhoneNumber.local(answer.customer?.phone ?? "").dropFirst()) }
+        let draft = session.draft
+        if draft.name.isEmpty { draft.name = answer.customer?.name ?? "" }
+        if draft.phone.isEmpty { draft.phone = String(PhoneNumber.local(answer.customer?.phone ?? "").dropFirst()) }
         return answer
     }
 
     private func place(_ info: CheckoutInfo) {
         problem = nil
+        let draft = session.draft, name = draft.name, phone = draft.phone, table = draft.table, note = draft.note
         var body: [String: Any] = ["delivery_type": info.bucket.deliveryType, "customer_name": name.trimmingCharacters(in: .whitespaces), "customer_phone": PhoneNumber.local(phone)]
         if name.isEmpty || phone.isEmpty { problem = "Enter your name and phone number."; return }
         switch info.bucket.deliveryType {
@@ -89,7 +93,7 @@ struct CheckoutScreen: View {
                 }
             } else {
                 body["address"] = place.body
-                if session.isSignedIn { body["save_address"] = savesAddress }
+                if session.isSignedIn { body["save_address"] = draft.savesAddress }
             }
         case "dine_in":
             if table.isEmpty { problem = "Enter your table number."; return }
@@ -102,6 +106,8 @@ struct CheckoutScreen: View {
             do {
                 let answer: OrderOnly = try await session.api.post("checkout", body)
                 withAnimation { placed = answer.order }
+                draft.table = ""
+                draft.note = ""
             } catch { problem = error.localizedDescription }
             await session.refreshBucket()
             isBusy = false
@@ -133,8 +139,7 @@ private struct OrderPlaced: View {
     var body: some View {
         VStack(spacing: 14) {
             Spacer()
-            Image(systemName: "checkmark.seal.fill").font(.system(size: 120)).foregroundStyle(Theme.success)
-                .symbolEffect(.bounce, value: appeared).accessibilityHidden(true)
+            Motion(name: "success", once: true).frame(width: 230, height: 230)
             Text("Order placed").font(Theme.title(26)).foregroundStyle(Theme.ink)
             Text(order.deliveryType.value == "delivery" ? "Your order will be delivered soon. Inshallah" : "The shop has your order. Inshallah it will be ready soon.")
                 .font(Theme.font(.body)).foregroundStyle(Theme.muted).multilineTextAlignment(.center)

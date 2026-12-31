@@ -6,7 +6,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import com.backcaps.delicaciasphere.core.Api
+import com.backcaps.delicaciasphere.core.ApiException
 import com.backcaps.delicaciasphere.core.AppState
 import com.backcaps.delicaciasphere.core.DeliveryPlace
 import com.backcaps.delicaciasphere.core.Phase
@@ -69,6 +71,31 @@ class KeptTest {
         settle(800)
         assertEquals(1, times("POST addresses"))
         assertNotNull(app.place?.addressId)
+    }
+
+    /** Every page is opened, then the server stops answering, and every page is opened again. */
+    @Test fun everyPageOpensWithWhatItHad() {
+        var isOff = false
+        open { method, path -> if (isOff) throw ApiException(0, "No connection") else Demo.answer(method, path) }
+        val shop = "biryani-darbar-8"
+        val pages = listOf(HomeRoute, ShopsRoute(), ShopsRoute(7, "Biryani & Rice"), ShopRoute(shop), DishRoute(shop, 17), ReviewsRoute(shop), SearchRoute, BucketRoute, CheckoutRoute, OrdersRoute,
+            OrderRoute("DS-10482"), OrderRoute("DS-10391"), TrackRoute("DS-10482"), ChatsRoute, ChatRoute(31, "Hassaan Awan"), ProfileRoute, AddressesRoute, FavoritesRoute, NotificationsRoute, HelpRoute)
+        pages.forEach { go(it) }
+        isOff = true
+        pages.forEach { page ->
+            go(page)
+            assertTrue("grey shapes on $page", compose.onAllNodesWithContentDescription("Loading").fetchSemanticsNodes().isEmpty())
+            assertTrue("a problem on $page", compose.onAllNodesWithText("That did not load").fetchSemanticsNodes().isEmpty())
+            assertTrue("a problem on $page", compose.onAllNodesWithText("No connection").fetchSemanticsNodes().isEmpty())
+        }
+    }
+
+    @Test fun whatWasTypedAtCheckoutStays() {
+        open()
+        go(CheckoutRoute)
+        compose.runOnIdle { app.draft.note = "Ring the bell" }
+        go(BucketRoute); go(CheckoutRoute)
+        compose.onAllNodesWithText("Ring the bell").fetchSemanticsNodes().let { assertEquals(1, it.size) }
     }
 
     @Test fun signingOutForgetsWhatWasKept() {

@@ -348,7 +348,8 @@ struct EmptyState: View {
             ZStack {
                 Circle().fill(.tint.opacity(0.06)).frame(width: 116, height: 116)
                 Circle().fill(.tint.opacity(0.10)).frame(width: 82, height: 82)
-                Image(systemName: icon).font(.system(size: 28, weight: .medium)).foregroundStyle(.tint)
+                if let drawing = Motion.symbol(icon) { Motion(name: drawing).frame(width: 104, height: 104) }
+                else { Image(systemName: icon).font(.system(size: 28, weight: .medium)).foregroundStyle(.tint) }
             }
             .padding(.bottom, 8).accessibilityHidden(true)
             Text(title).font(Theme.font(.title3)).foregroundStyle(Theme.ink)
@@ -360,38 +361,47 @@ struct EmptyState: View {
 }
 
 /// Loads something, and shows grey shapes, the problem with a retry, or the content.
-/// With a name the answer is kept, so the page opens with it next time. It is asked for again when the key changed or it is no longer fresh.
+/// With a name the answer is kept, so the page opens with it next time. It is asked for again, without
+/// grey shapes, when the key changed, when it is no longer fresh, or always for what changes by itself.
 struct Loader<Value, Content: View>: View {
     @Environment(AppSession.self) private var session
     let key: AnyHashable
     var name: String?
+    var alwaysAsks = false
+    /// Whether a kept answer still holds.
+    var holds: (Value) -> Bool = { _ in true }
     @Binding var value: Value?
     let load: () async throws -> Value
     @ViewBuilder let content: (Value) -> Content
     @State private var problem: String?
     @State private var attempt = 0
+    @State private var visit: Int?
 
     var body: some View {
         Group {
-            if let value = value ?? kept?.value as? Value { content(value) }
+            if let value = value ?? old { content(value) }
             else if let problem { EmptyState(icon: "wifi.exclamationmark", title: "That did not load", text: problem, button: "Try again") { self.problem = nil; attempt += 1 } }
             else { Skeleton() }
         }
+        .onAppear {
+            if visit == nil { visit = session.visit }
+            if value == nil { value = old }
+        }
+        .onDisappear { if let name, let value { session.update(name, value, visit: visit) } }
         .task(id: [key, AnyHashable(attempt)]) { await reload() }
     }
-    private var kept: Kept? { name.flatMap { session.kept[$0] } }
+    private var old: Value? {
+        guard let name, let kept = session.kept[name]?.value as? Value, holds(kept) else { return nil }
+        return kept
+    }
     private func reload() async {
-        if let kept {
-            if value == nil { value = kept.value as? Value }
-            if kept.isFresh, kept.key == key { return }
-        }
-        // Not kept when the customer signed out or moved meanwhile.
-        let turn = session.reloadKey
+        if let name, value != nil, !alwaysAsks, let kept = session.kept[name], kept.isFresh, kept.key == key { return }
+        let visit = session.visit
         do {
             let new = try await load()
             value = new
             problem = nil
-            if let name, turn == session.reloadKey { session.kept[name] = Kept(new, key: key) }
+            if let name { session.keep(name, new, key: key, visit: visit) }
         }
         catch is CancellationError {}
         catch { if value == nil { problem = error.localizedDescription } }
@@ -426,8 +436,9 @@ struct SignInPrompt: View {
 struct Badge: View {
     let count: Int
     var body: some View {
-        Text(count > 99 ? "99+" : "\(count)").font(Theme.font(10, .semibold)).foregroundStyle(.white)
+        Text(count > 99 ? "99+" : "\(count)").font(Theme.font(10, .semibold)).foregroundStyle(.white).contentTransition(.numericText())
             .padding(.horizontal, 5).frame(minWidth: 18, minHeight: 18).background(Theme.danger, in: .capsule).overlay { Capsule().stroke(.white, lineWidth: 1.5) }
+            .bounce(on: count)
     }
 }
 

@@ -15,8 +15,17 @@ final class Pages<Item: Codable & Identifiable> {
     private var isLoading = false
 
     func reset() { items = nil; next = 1 }
-    /// Asks for the first page again, and shows the old list until it comes.
-    func restart() { next = 1 }
+    /// Asks for the first page again, and keeps what the customer already scrolled to.
+    func refresh(_ fetch: (Int) async throws -> PagedAnswer<Item>) async throws {
+        guard let old = items else { try await loadMore(fetch); return }
+        guard !isLoading else { return }
+        isLoading = true
+        defer { isLoading = false }
+        let answer = try await fetch(1)
+        let new = Set(answer.data.map(\.id))
+        items = answer.data + (old.count > answer.data.count ? old.filter { !new.contains($0.id) } : [])
+        if old.count <= answer.data.count { next = answer.meta.lastPage > 1 ? 2 : nil }
+    }
     func loadMore(_ fetch: (Int) async throws -> PagedAnswer<Item>) async throws {
         guard let page = next, !isLoading else { return }
         isLoading = true
@@ -68,11 +77,11 @@ struct ShopListScreen: View {
         if let kept = session.kept[name], let old = kept.value as? Pages<ShopCard> {
             pages = old
             if kept.isFresh { return }
-            old.restart()
         } else { pages = Pages() }
-        let new = pages
-        await load()
-        if new.items != nil, !Task.isCancelled, name == self.name { session.kept[name] = Kept(new, key: name) }
+        let new = pages, visit = session.visit
+        problem = nil
+        do { try await new.refresh(fetch) } catch is CancellationError {} catch { problem = error.localizedDescription }
+        if new.items != nil, problem == nil, !Task.isCancelled { session.keep(name, new, visit: visit) }
     }
 
     private var filters: some View {
@@ -92,11 +101,12 @@ struct ShopListScreen: View {
     private func load() async {
         problem = nil
         do {
-            try await pages.loadMore { page in
-                if let category { return try await session.api.get("categories/\(category.id)/shops", ["page": "\(page)"]) }
-                return try await session.api.get("shops", ["page": "\(page)", "open": openOnly ? "1" : "0", "sort": sort])
-            }
+            try await pages.loadMore(fetch)
         } catch is CancellationError {} catch { problem = error.localizedDescription }
+    }
+    private func fetch(_ page: Int) async throws -> PagedAnswer<ShopCard> {
+        if let category { return try await session.api.get("categories/\(category.id)/shops", ["page": "\(page)"]) }
+        return try await session.api.get("shops", ["page": "\(page)", "open": openOnly ? "1" : "0", "sort": sort])
     }
 }
 
@@ -108,6 +118,9 @@ struct SearchScreen: View {
     @State private var recent: [String] = []
     @State private var suggestions: [DishCard] = []
     @State private var problem: String?
+    /// The words the results are for.
+    @State private var searched: String?
+    @State private var hasOpened = false
     @FocusState private var isTyping: Bool
 
     private var query: String { text.trimmingCharacters(in: .whitespaces) }
@@ -131,13 +144,19 @@ struct SearchScreen: View {
         }
         .scrollIndicators(.hidden).scrollDismissesKeyboard(.immediately)
         .page("Search")
+        .onAppear {
+            guard !hasOpened else { return }
+            recent = session.kept["recent"]?.value as? [String] ?? []
+            suggestions = (session.kept["home"]?.value as? HomeAnswer).map { Array($0.dishes.prefix(6)) } ?? []
+        }
         .task {
-            isTyping = true
+            if !hasOpened { hasOpened = true; isTyping = true }
             await loadRecent()
-            if let home: HomeAnswer = try? await session.api.get("home") { suggestions = Array(home.dishes.prefix(6)) }
+            if suggestions.isEmpty, let home: HomeAnswer = try? await session.api.get("home") { suggestions = Array(home.dishes.prefix(6)) }
         }
         .task(id: query) {
-            guard query.count >= 2 else { results = nil; return }
+            guard query.count >= 2 else { results = nil; searched = nil; return }
+            guard query != searched else { return }
             try? await Task.sleep(for: .milliseconds(350))
             guard !Task.isCancelled else { return }
             await search("search/live")
@@ -148,7 +167,7 @@ struct SearchScreen: View {
         if !recent.isEmpty {
             HStack {
                 Heading("Recent searches")
-                ChipButton(title: "Clear", isSoft: true) { Task { do { try await session.api.call("DELETE", "search/recent"); recent = [] } catch { session.show(error) } } }
+                ChipButton(title: "Clear", isSoft: true) { Task { do { try await session.api.call("DELETE", "search/recent"); recent = []; session.update("recent", recent, visit: session.visit) } catch { session.show(error) } } }
             }
             FlowLayout {
                 ForEach(recent, id: \.self) { word in
@@ -171,16 +190,20 @@ struct SearchScreen: View {
     private func opened(_ route: Route) { nav.push(route) }
     private func finish() async { if query.count >= 2 { await search("search"); await loadRecent() } }
     private func search(_ path: String) async {
+        let query = query
         do {
             let answer: SearchResults = try await session.api.get(path, ["q": query])
             session.favoriteIds.formUnion(answer.favoriteIds ?? [])
             results = answer
+            searched = query
             problem = nil
         } catch is CancellationError {} catch { problem = error.localizedDescription }
     }
     private func loadRecent() async {
+        let visit = session.visit
         guard session.isSignedIn, let answer: ListAnswer<String> = try? await session.api.get("search/recent") else { return }
         recent = answer.data
+        session.keep("recent", answer.data, visit: visit)
     }
 }
 
@@ -245,15 +268,24 @@ struct ReviewsScreen: View {
             .padding(.horizontal, 16).padding(.vertical, 6).readableWidth()
         }
         .page("Reviews", name)
-        .task { await load() }
+        .onAppear {
+            if let old = session.kept["reviews/\(slug)"]?.value as? Pages<Review> { pages = old }
+            if let old = session.kept["rating/\(slug)"]?.value as? RatingSummary { rating = old }
+        }
+        .task {
+            if session.kept["reviews/\(slug)"]?.isFresh == true { return }
+            let visit = session.visit
+            do {
+                try await pages.refresh(fetch)
+                session.keep("reviews/\(slug)", pages, visit: visit)
+                if let rating { session.keep("rating/\(slug)", rating, visit: visit) }
+            } catch { session.show(error) }
+        }
     }
-    private func load() async {
-        do {
-            try await pages.loadMore { page in
-                let answer: ReviewsAnswer = try await session.api.get("shops/\(slug)/reviews", ["page": "\(page)"])
-                rating = answer.rating
-                return PagedAnswer(data: answer.data, meta: answer.meta)
-            }
-        } catch { session.show(error) }
+    private func load() async { do { try await pages.loadMore(fetch) } catch { session.show(error) } }
+    private func fetch(_ page: Int) async throws -> PagedAnswer<Review> {
+        let answer: ReviewsAnswer = try await session.api.get("shops/\(slug)/reviews", ["page": "\(page)"])
+        rating = answer.rating
+        return PagedAnswer(data: answer.data, meta: answer.meta)
     }
 }

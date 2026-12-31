@@ -62,6 +62,7 @@ struct HomeTab: View {
             Spacer(minLength: 0)
             CircleButton(label: "My orders", icon: "list.clipboard") { nav.push(.orders) }
             CircleButton(label: session.unread.notifications > 0 ? "Notifications, \(session.unread.notifications) new" : "Notifications", icon: "bell") { nav.push(.notifications) }
+                .symbolEffect(.wiggle, value: session.unread.notifications)
                 .overlay(alignment: .topTrailing) { if session.unread.notifications > 0 { Badge(count: session.unread.notifications).offset(x: 4, y: -4) } }
         }
     }

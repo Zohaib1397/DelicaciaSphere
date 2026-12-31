@@ -14,6 +14,7 @@ struct RootView: View {
             switch session.phase {
             case .splash: SplashScreen().overlay(alignment: .bottom) { startProblem }
             case .welcome: AuthFlow().transition(.opacity)
+            case .waiting: WaitingScreen().transition(.opacity)
             case .main: MainTabs().transition(.opacity)
             }
         }
@@ -69,9 +70,16 @@ private struct NoticeBar: View {
 }
 
 enum AppTab: Int, CaseIterable {
-    case home, chat, bucket, profile
-    var title: String { ["Home", "Chat", "Bucket", "Profile"][rawValue] }
-    var icon: String { ["home", "chat", "basket", "profile"][rawValue] }
+    case home, chat, bucket, profile, orders, menu, jobs
+    var title: String { ["Home", "Chat", "Bucket", "Profile", "Orders", "Menu", "Jobs"][rawValue] }
+    @ViewBuilder func image(_ isOn: Bool) -> some View {
+        switch self {
+        case .orders: Image(systemName: isOn ? "list.clipboard.fill" : "list.clipboard")
+        case .menu: Image(systemName: "fork.knife")
+        case .jobs: Image(systemName: "scooter")
+        default: Image(["home", "chat", "basket", "profile"][rawValue] + (isOn ? ".fill" : ""))
+        }
+    }
 }
 
 enum Route: Hashable {
@@ -91,11 +99,24 @@ enum Route: Hashable {
     case notifications
     case personalInfo
     case help
+    // The Partner app
+    case shopReviews
+    case dishEdit(Int?)
+    case shopProfile
+    case shopDelivery
+    case ownDrivers
+    case payments
+    case shopAccount
+    case statements
+    case statement(Int)
+    case job(String)
+    case wallet
 }
 
 @MainActor @Observable
 final class Navigator {
     var tab = AppTab.home
+    var tabs: [AppTab] = [.home, .chat, .bucket, .profile]
     var paths: [AppTab: [Route]] = [:]
     var path: [Route] {
         get { paths[tab] ?? [] }
@@ -115,7 +136,7 @@ struct MainTabs: View {
 
     var body: some View {
         ZStack {
-            ForEach(AppTab.allCases, id: \.self) { tab in
+            ForEach(nav.tabs, id: \.self) { tab in
                 if visited.contains(tab) {
                     NavigationStack(path: Binding(get: { nav.paths[tab] ?? [] }, set: { nav.paths[tab] = $0 })) {
                         root(tab)
@@ -131,6 +152,7 @@ struct MainTabs: View {
             }
         }
         .environment(nav)
+        .onAppear { if session.isPartner { nav.tabs = session.isShop ? [.home, .orders, .menu, .chat, .profile] : [.home, .jobs, .chat, .profile] } }
         .onChange(of: nav.tab, initial: true) { _, tab in visited.insert(tab) }
         .modifier(BucketConflict())
         .onAppear { Alerts.shared.onOpen = { route in
@@ -154,7 +176,10 @@ struct MainTabs: View {
 
     @ViewBuilder private func root(_ tab: AppTab) -> some View {
         switch tab {
-        case .home: HomeTab()
+        case .home: if !session.isPartner { HomeTab() } else if session.isShop { ShopHomeTab() } else { DriverHomeTab() }
+        case .orders: OrdersTab()
+        case .menu: MenuTab()
+        case .jobs: JobsTab()
         case .chat: ChatTab(isShown: nav.tab == .chat)
         case .bucket: BucketTab()
         case .profile: ProfileTab()
@@ -171,7 +196,19 @@ struct MainTabs: View {
         case .search: SearchScreen()
         case .checkout: CheckoutScreen()
         case .orders: OrdersScreen()
-        case .order(let number): OrderScreen(number: number)
+        // Notifications and chats name an order; for a partner it is the shop's order or the driver's job.
+        case .order(let number): if !session.isPartner { OrderScreen(number: number) } else if session.isShop { ShopOrderScreen(number: number) } else { JobScreen(number: number) }
+        case .job(let number): JobScreen(number: number)
+        case .shopReviews: ShopReviewsScreen()
+        case .dishEdit(let id): DishEditScreen(id: id)
+        case .shopProfile: ShopProfileScreen()
+        case .shopDelivery: ShopDeliveryScreen()
+        case .ownDrivers: OwnDriversScreen()
+        case .payments: PaymentsScreen()
+        case .shopAccount: ShopAccountScreen()
+        case .statements: StatementsScreen()
+        case .statement(let id): StatementScreen(id: id)
+        case .wallet: WalletScreen()
         case .track(let number): TrackScreen(number: number)
         case .chat(let id, let title): ChatScreen(id: id, title: title)
         case .addresses: AddressesScreen()
@@ -190,16 +227,16 @@ private struct TabPills: View {
     @ScaledMetric private var textSize = 13
     var body: some View {
         HStack {
-            ForEach(AppTab.allCases, id: \.self) { tab in
+            ForEach(nav.tabs, id: \.self) { tab in
                 let selected = nav.tab == tab
                 Button {
                     withAnimation(.spring.speed(2.5)) { nav.show(tab, selected ? [] : nil) }
                 } label: {
                     HStack(spacing: 6) {
-                        Image(selected ? "\(tab.icon).fill" : tab.icon)
+                        tab.image(selected).frame(height: 24).bounce(on: selected)
                         if selected { Text(tab.title).font(Theme.font(min(textSize, 17), .medium)) }
                     }
-                    .padding(.vertical, 11).padding(.horizontal, 18)
+                    .padding(.vertical, 11).padding(.horizontal, nav.tabs.count > 4 ? 13 : 18)
                     .foregroundStyle(selected ? Color.white : Color(hex: 0x8794B4))
                     .background { if selected { Capsule().fill(.tint) } }
                     .overlay(alignment: .topTrailing) { if badge(tab) > 0, !selected { Badge(count: badge(tab)).offset(x: -4) } }

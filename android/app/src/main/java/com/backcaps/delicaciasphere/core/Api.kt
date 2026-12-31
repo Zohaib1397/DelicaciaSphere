@@ -56,7 +56,17 @@ class Api(private val baseUrl: String = BuildConfig.API_URL) {
     suspend inline fun <reified T> put(path: String, body: Map<String, Any?> = emptyMap()): T = read(send("PUT", path, body = body))
     suspend inline fun <reified T> delete(path: String): T = read(send("DELETE", path))
     /** Sends a picture as a form. */
-    suspend inline fun <reified T> upload(path: String, field: String, jpeg: ByteArray): T = read(send("POST", path, form = field to jpeg))
+    suspend inline fun <reified T> upload(path: String, field: String, jpeg: ByteArray): T = read(send("POST", path, pictures = mapOf(field to jpeg)))
+    /** Saves something that can carry pictures. Without one it goes as JSON. */
+    suspend inline fun <reified T> save(path: String, body: Map<String, Any?>, pictures: Map<String, ByteArray>): T = read(send("POST", path, body = body, pictures = pictures))
+    /** A private file, such as a receipt. It has no public address. */
+    suspend fun file(path: String): ByteArray {
+        val request = Request.Builder().url(baseUrl + path).apply { token?.let { header("Authorization", "Bearer $it") } }.build()
+        try {
+            val response = http.newCall(request).await()
+            return withContext(Dispatchers.IO) { response.use { if (it.isSuccessful) it.body?.bytes() else null } } ?: throw ApiException(response.code, "This file could not be opened.")
+        } catch (e: IOException) { throw ApiException(0, "No connection. Check your internet and try again.") }
+    }
     /** For answers without content (204) or that nobody reads. */
     suspend fun call(method: String, path: String, body: Map<String, Any?> = emptyMap()) { send(method, path, body = body) }
 
@@ -66,7 +76,7 @@ class Api(private val baseUrl: String = BuildConfig.API_URL) {
 
     @Serializable private data class Problem(val message: String? = null, val errors: Map<String, List<String>> = emptyMap())
 
-    suspend fun send(method: String, path: String, query: Map<String, String> = emptyMap(), body: Map<String, Any?> = emptyMap(), form: Pair<String, ByteArray>? = null): String {
+    suspend fun send(method: String, path: String, query: Map<String, String> = emptyMap(), body: Map<String, Any?> = emptyMap(), pictures: Map<String, ByteArray> = emptyMap()): String {
         demo?.let { return it(method, path) }
         val url = (baseUrl + path).toHttpUrl().newBuilder().apply { query.forEach { (k, v) -> addQueryParameter(k, v) } }.build()
         val sentToken = token
@@ -79,7 +89,10 @@ class Api(private val baseUrl: String = BuildConfig.API_URL) {
                     header("X-Deliver-Longitude", p.longitude.toString())
                 }
             }
-            val content = if (form != null) MultipartBody.Builder().setType(MultipartBody.FORM).addFormDataPart(form.first, "picture.jpg", form.second.toRequestBody("image/jpeg".toMediaType())).build()
+            val content = if (pictures.isNotEmpty()) MultipartBody.Builder().setType(MultipartBody.FORM).apply {
+                    body.toFields().forEach { (name, value) -> addFormDataPart(name, value) }
+                    pictures.forEach { (name, file) -> if (file.isPdf) addFormDataPart(name, "$name.pdf", file.toRequestBody("application/pdf".toMediaType())) else addFormDataPart(name, "$name.jpg", file.toRequestBody("image/jpeg".toMediaType())) }
+                }.build()
                 else if (body.isEmpty()) null else body.toJson().toString().toRequestBody("application/json".toMediaType())
             method(method, content ?: if (method == "POST" || method == "PUT") ByteArray(0).toRequestBody() else null)
         }.build()
@@ -93,6 +106,20 @@ class Api(private val baseUrl: String = BuildConfig.API_URL) {
         if (status == 401 && sentToken != null && sentToken == token) onSignedOut()
         throw ApiException(status, problem?.message ?: "Something went wrong. Please try again.", problem?.errors.orEmpty())
     }
+}
+
+val ByteArray.isPdf get() = size > 4 && String(this, 0, 4, Charsets.US_ASCII) == "%PDF"
+
+/** The fields of a form as PHP reads them: `sizes[0][id]`, 1 and 0 for yes and no, and empty for nothing. */
+fun Map<String, Any?>.toFields(): List<Pair<String, String>> {
+    fun fields(name: String, value: Any?): List<Pair<String, String>> = when (value) {
+        null -> listOf(name to "")
+        is Boolean -> listOf(name to if (value) "1" else "0")
+        is Map<*, *> -> value.flatMap { (key, one) -> fields("$name[$key]", one) }
+        is List<*> -> value.flatMapIndexed { i, one -> fields("$name[$i]", one) }
+        else -> listOf(name to value.toString())
+    }
+    return flatMap { (name, value) -> fields(name, value) }
 }
 
 fun Any?.toJson(): JsonElement = when (this) {

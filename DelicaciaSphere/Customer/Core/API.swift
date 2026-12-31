@@ -19,6 +19,10 @@ struct APIError: LocalizedError {
     var isMissing: Bool { status == 404 || status == 405 }
 }
 
+extension Data {
+    var isPDF: Bool { starts(with: Data("%PDF".utf8)) }
+}
+
 /// Talks to the API. Holds what every request carries: who is asking and where to deliver.
 @MainActor
 final class API {
@@ -55,13 +59,36 @@ final class API {
         try decode(await send("DELETE", path))
     }
     /// Sends a picture as a form.
-    func upload<T: Decodable>(_ path: String, field: String, jpeg: Data) async throws -> T {
+    func upload<T: Decodable>(_ path: String, field: String, jpeg: Data) async throws -> T { try await save(path, [:], pictures: [field: jpeg]) }
+    /// Saves something that can carry pictures. Without one it goes as JSON.
+    func save<T: Decodable>(_ path: String, _ body: [String: Any], pictures: [String: Data]) async throws -> T {
+        if pictures.isEmpty { return try await post(path, body) }
         let boundary = "form-\(UUID().uuidString)"
-        var form = Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(field)\"; filename=\"picture.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n".utf8)
-        form.append(jpeg)
-        form.append(Data("\r\n--\(boundary)--\r\n".utf8))
+        var form = Data()
+        for (name, value) in Self.fields(body) { form.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(value)\r\n".utf8)) }
+        for (name, jpeg) in pictures {
+            form.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"; filename=\"\(name).\(jpeg.isPDF ? "pdf" : "jpg")\"\r\nContent-Type: \(jpeg.isPDF ? "application/pdf" : "image/jpeg")\r\n\r\n".utf8))
+            form.append(jpeg)
+            form.append(Data("\r\n".utf8))
+        }
+        form.append(Data("--\(boundary)--\r\n".utf8))
         return try decode(await send("POST", path, raw: (form, "multipart/form-data; boundary=\(boundary)")))
     }
+    /// The fields of a form as PHP reads them: `sizes[0][id]`, 1 and 0 for yes and no, and empty for nothing.
+    static func fields(_ body: [String: Any]) -> [(String, String)] {
+        func fields(_ name: String, _ value: Any) -> [(String, String)] {
+            switch value {
+            case is NSNull: [(name, "")]
+            case let value as Bool: [(name, value ? "1" : "0")]
+            case let value as [String: Any]: value.flatMap { fields("\(name)[\($0.key)]", $0.value) }
+            case let value as [Any]: value.enumerated().flatMap { fields("\(name)[\($0.offset)]", $0.element) }
+            default: [(name, "\(value)")]
+            }
+        }
+        return body.flatMap { fields($0.key, $0.value) }
+    }
+    /// A private file, such as a receipt. It has no public address.
+    func file(_ path: String) async throws -> Data { try await send("GET", path, accept: "*/*") }
     /// For answers without content (204) or that nobody reads.
     func call(_ method: String, _ path: String, _ body: [String: Any] = [:]) async throws {
         _ = try await send(method, path, body: body)
@@ -76,7 +103,7 @@ final class API {
         }
     }
 
-    private func send(_ method: String, _ path: String, query: [String: String] = [:], body: [String: Any] = [:], raw: (data: Data, type: String)? = nil) async throws -> Data {
+    private func send(_ method: String, _ path: String, query: [String: String] = [:], body: [String: Any] = [:], raw: (data: Data, type: String)? = nil, accept: String = "application/json") async throws -> Data {
         #if DEBUG
         if Demo.isOn { return try Demo.answer(method, path) }
         #endif
@@ -84,7 +111,7 @@ final class API {
         if !query.isEmpty { url.append(queryItems: query.map { URLQueryItem(name: $0.key, value: $0.value) }) }
         var request = URLRequest(url: url)
         request.httpMethod = method
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue(accept, forHTTPHeaderField: "Accept")
         let sentToken = token
         if let sentToken { request.setValue("Bearer \(sentToken)", forHTTPHeaderField: "Authorization") }
         if let guestToken { request.setValue(guestToken, forHTTPHeaderField: "X-Guest-Token") }

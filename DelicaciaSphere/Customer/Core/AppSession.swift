@@ -41,7 +41,7 @@ struct DeliveryPlace: Codable, Hashable {
 
 /// An answer kept while the app runs, so a page that was open before shows at once.
 struct Kept {
-    let value: Any
+    var value: Any
     let key: AnyHashable
     private let at = Date()
     init(_ value: Any, key: AnyHashable) { self.value = value; self.key = key }
@@ -49,8 +49,30 @@ struct Kept {
 }
 
 @MainActor @Observable
+final class CheckoutDraft {
+    var name = ""
+    var phone = ""
+    var table = ""
+    var note = ""
+    var savesAddress = true
+}
+
+@MainActor @Observable
 final class AppSession {
-    enum Phase { case splash, welcome, main }
+    enum Phase { case splash, welcome, waiting, main }
+
+    /// One code base, two apps: customers order with one, shops and drivers work with the other.
+    #if PARTNER
+    let isPartner = true
+    #elseif DEBUG
+    let isPartner = ProcessInfo.processInfo.arguments.contains("--partner")
+    #else
+    let isPartner = false
+    #endif
+    /// False while an admin has not approved this shop or driver yet.
+    private(set) var isApproved = true
+    var isShop: Bool { user?.role == "vendor" }
+    private func accepts(_ user: AccountUser) -> Bool { isPartner ? ["vendor", "driver"].contains(user.role) : user.role == "customer" }
 
     let api = API()
     @ObservationIgnored private(set) lazy var live = LiveUpdates(api: api)
@@ -70,7 +92,11 @@ final class AppSession {
     /// Goes up when what is on the screens may have changed: sign-in, sign-out, new place.
     var reloadKey = 0
     /// Answers by name. Emptied at sign-out.
-    @ObservationIgnored var kept: [String: Kept] = [:]
+    @ObservationIgnored private(set) var kept: [String: Kept] = [:]
+    /// Goes up at sign-in and sign-out, so an answer for one customer is never kept for the next.
+    @ObservationIgnored private(set) var visit = 0
+    /// What the customer typed at checkout, until the order is placed.
+    var draft = CheckoutDraft()
 
     var place: DeliveryPlace? {
         didSet {
@@ -116,11 +142,12 @@ final class AppSession {
         do {
             async let pause: Void? = try? Task.sleep(for: .seconds(1))
             config = try await api.get("app-config")
-            try await ensureGuest()
+            if !isPartner { try await ensureGuest() }
             if api.token != nil {
                 do {
                     let me: MeAnswer = try await api.get("auth/me")
-                    guard me.user.role == "customer" else { await turnAway(); return }
+                    guard accepts(me.user) else { await turnAway(); return }
+                    isApproved = me.isApproved ?? true
                     enter(me.user, needsVerification: me.needsEmailVerification ?? false)
                 } catch let error as APIError where error.status == 401 {
                     _ = await pause
@@ -129,9 +156,9 @@ final class AppSession {
             }
             _ = await pause
             let seenWelcome = UserDefaults.standard.bool(forKey: "isGuest")
-            phase = isSignedIn || seenWelcome ? .main : .welcome
+            phase = isSignedIn && !isApproved ? .waiting : isSignedIn || (seenWelcome && !isPartner) ? .main : .welcome
             #if DEBUG
-            if Demo.isOn { phase = Demo.screen == "login" ? .welcome : .main }
+            if Demo.isOn { phase = Demo.screen == "login" ? .welcome : Demo.screen == "waiting" ? .waiting : .main }
             #endif
             await refreshBucket()
         } catch {
@@ -158,19 +185,28 @@ final class AppSession {
     }
 
     private func signIn(_ path: String, _ body: [String: Any]) async throws {
-        try? await ensureGuest()
+        if !isPartner { try? await ensureGuest() }
         var body = body
         body["device_name"] = UIDevice.current.model
         let answer: AuthToken = try await api.post(path, body)
         api.token = answer.token
-        guard answer.user.role == "customer" else { await turnAway(); return }
+        guard accepts(answer.user) else { await turnAway(); return }
+        if isPartner { let me: MeAnswer = try await api.get("auth/me"); isApproved = me.isApproved ?? true }
         Keychain.write("token", answer.token)
         if place?.addressId != nil { place = nil }
+        forgetPages()
         enter(answer.user, needsVerification: false)
-        phase = .main
+        phase = isApproved ? .main : .waiting
         reloadKey += 1
         if let me: MeAnswer = try? await api.get("auth/me") { needsEmailVerification = me.needsEmailVerification ?? false }
         await refreshBucket()
+    }
+
+    /// A shop or driver who wants to join. An admin decides, and until then the app waits.
+    func apply(as kind: String, _ body: [String: Any]) async throws { try await signIn("applications/\(kind)", body.merging(["terms": true]) { $1 }) }
+    func checkApproval() async throws {
+        let me: MeAnswer = try await api.get("auth/me")
+        if me.isApproved ?? true { isApproved = true; phase = .main; reloadKey += 1 }
     }
 
     /// Shops and drivers have their own app.
@@ -178,7 +214,7 @@ final class AppSession {
         try? await api.call("POST", "auth/logout")
         forgetUser()
         phase = .welcome
-        notice = "Please use the Partner app"
+        notice = isPartner ? "This app is for shops and drivers. Please order in the Delicacia Sphere app." : "Please use the Partner app"
     }
 
     func continueAsGuest() {
@@ -204,7 +240,7 @@ final class AppSession {
         needsEmailVerification = needsVerification
         live.start(config?.live)
         Task {
-            await loadDefaultPlace()
+            if !isPartner { await loadDefaultPlace() }
             await refreshUnread()
             await Alerts.shared.check(api)
         }
@@ -220,8 +256,9 @@ final class AppSession {
         api.token = nil
         Keychain.write("token", nil)
         Task { await Push.shared.forget(api) }
-        kept = [:]
+        forgetPages()
         user = nil
+        isApproved = true
         needsEmailVerification = false
         bucket = nil
         favoriteIds = []
@@ -229,6 +266,21 @@ final class AppSession {
         place = nil
         UserDefaults.standard.set(false, forKey: "isGuest")
         reloadKey += 1
+    }
+
+    // MARK: Kept pages
+
+    func keep(_ name: String, _ value: Any, key: AnyHashable = 0, visit: Int) {
+        if visit == self.visit { kept[name] = Kept(value, key: key) }
+    }
+    /// Takes over a change made on the page, without calling it fresh.
+    func update(_ name: String, _ value: Any, visit: Int?) {
+        if visit == self.visit { kept[name]?.value = value }
+    }
+    private func forgetPages() {
+        visit += 1
+        kept = [:]
+        draft = CheckoutDraft()
     }
 
     // MARK: Shared data
@@ -245,6 +297,10 @@ final class AppSession {
     func saveAddress(_ place: DeliveryPlace) async throws -> Address {
         let answer: AddressAnswer
         if let id = place.addressId { answer = try await api.put("addresses/\(id)", place.full) } else { answer = try await api.post("addresses", place.full) }
+        if var list = kept["addresses"]?.value as? [Address] {
+            if let at = list.firstIndex(where: { $0.id == answer.address.id }) { list[at] = answer.address } else { list.append(answer.address) }
+            kept["addresses"]?.value = list
+        }
         return answer.address
     }
 
@@ -255,7 +311,7 @@ final class AppSession {
     }
 
     func refreshBucket() async {
-        if let answer: BucketAnswer = try? await api.get("bucket") { bucket = answer.bucket }
+        if !isPartner, let answer: BucketAnswer = try? await api.get("bucket") { bucket = answer.bucket }
     }
 
     func refreshUnread() async {

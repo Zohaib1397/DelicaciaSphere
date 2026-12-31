@@ -30,12 +30,21 @@ struct OrdersScreen: View {
         }
         .scrollIndicators(.hidden).page("My orders")
         .refreshable { await reload() }
+        .onAppear { if let old = session.kept["orders"]?.value as? Pages<Order> { pages = old } }
         .task { await reload() }
     }
-    private func reload() async { pages.restart(); await load() }
+    private func reload() async {
+        let visit = session.visit
+        problem = nil
+        do {
+            try await pages.refresh(fetch)
+            session.keep("orders", pages, visit: visit)
+        } catch is CancellationError {} catch { problem = error.localizedDescription }
+    }
+    private func fetch(_ page: Int) async throws -> PagedAnswer<Order> { try await session.api.get("orders", ["page": "\(page)"]) }
     private func load() async {
         problem = nil
-        do { try await pages.loadMore { try await session.api.get("orders", ["page": "\($0)"]) } } catch is CancellationError {} catch { problem = error.localizedDescription }
+        do { try await pages.loadMore(fetch) } catch is CancellationError {} catch { problem = error.localizedDescription }
     }
 }
 
@@ -70,9 +79,37 @@ private struct OrderRow: View {
                     if order.deliveryType.value == "delivery" { ChipButton(title: "Track", icon: "location.fill", isSoft: true) { nav.push(.track(order.orderNumber)) } }
                     ChipButton(title: "View") { nav.push(.order(order.orderNumber)) }
                 }
+            } else if order.status.value == "delivered" {
+                Rectangle().fill(Theme.line).frame(height: 1)
+                HStack(spacing: 8) {
+                    Fact(icon: order.deliveryType.value == "delivery" ? "scooter" : "bag", text: order.deliveryType.label)
+                    Spacer()
+                    ChipButton(title: "View", isSoft: true) { nav.push(.order(order.orderNumber)) }
+                    ReorderButton(number: order.orderNumber)
+                }
             }
         }
         .card()
+    }
+}
+
+/// Puts the same dishes in the bucket, for the customer to look over. It never places the order.
+struct ReorderButton: View {
+    @Environment(AppSession.self) private var session
+    @Environment(Navigator.self) private var nav
+    let number: String
+    var isWide = false
+    @State private var isBusy = false
+    var body: some View {
+        Group {
+            if isWide { PrimaryButton(title: "Reorder", icon: "arrow.clockwise", isBusy: isBusy, action: reorder) }
+            else { ChipButton(title: isBusy ? "Adding…" : "Reorder", icon: "arrow.clockwise", action: reorder) }
+        }
+        .disabled(isBusy).symbolEffect(.rotate, isActive: isBusy)
+    }
+    private func reorder() {
+        isBusy = true
+        Task { await session.reorder(number) { nav.show(.bucket, []) }; isBusy = false }
     }
 }
 
@@ -112,7 +149,7 @@ struct OrderScreen: View {
 
     var body: some View {
         ScrollView {
-            Loader(key: number, value: $answer, load: load) { answer in details(answer) }.padding(.horizontal, 16).padding(.vertical, 6).readableWidth()
+            Loader(key: number, name: "order/\(number)", alwaysAsks: true, value: $answer, load: load) { answer in details(answer) }.padding(.horizontal, 16).padding(.vertical, 6).readableWidth()
         }
         .scrollIndicators(.hidden)
         .page(answer?.order.shop?.name ?? "Your order", "Order \(number)") { if let status = answer?.order.status { StatusTag(status: status) } }
@@ -131,6 +168,7 @@ struct OrderScreen: View {
             if order.isRunning { OrderSteps(order: order).card() }
             if let reason = order.cancelReason { Label(reason, systemImage: "xmark.octagon.fill").font(Theme.font(.subheadline)).foregroundStyle(Theme.danger).card() }
             if order.isRunning, order.deliveryType.value == "delivery" { PrimaryButton(title: "Track your order", icon: "map") { nav.push(.track(number)) } }
+            if order.status.value == "delivered" { ReorderButton(number: number, isWide: true) }
             ForEach(answer.chats) { chat in
                 SoftButton(title: "Chat with \(chat.title)" + ((chat.unread ?? 0) > 0 ? " (\(chat.unread ?? 0))" : ""), icon: "bubble.left.and.bubble.right") { nav.push(.chat(id: chat.id, title: chat.title)) }
             }
@@ -208,6 +246,7 @@ struct OrderSteps: View {
 
     var body: some View {
         VStack(spacing: 12) {
+            if let drawing = Motion.status(order.status.value) { Motion(name: drawing).frame(width: 112, height: 112) }
             if let mins = order.estimatedDeliveryMins, order.isRunning {
                 (Text(order.status.value == "picked_up" ? "Arriving in about " : "Ready in about ") + Text("\(mins) min").foregroundStyle(.tint)).font(Theme.font(17, .semibold)).foregroundStyle(Theme.ink)
             }
@@ -217,6 +256,7 @@ struct OrderSteps: View {
                     let isDone = index < reached
                     VStack(spacing: 5) {
                         Image(systemName: isDone ? "checkmark" : step.icon).font(.system(size: 15, weight: .semibold))
+                            .contentTransition(.symbolEffect(.replace)).symbolEffect(.breathe, isActive: order.isRunning && index == reached)
                             .foregroundStyle(isDone ? AnyShapeStyle(.white) : AnyShapeStyle(.tint)).frame(width: 38, height: 38)
                             .background(isDone ? AnyShapeStyle(.tint) : AnyShapeStyle(.tint.opacity(0.10)), in: .circle)
                         Text(step.name).font(Theme.font(10.5, .medium)).foregroundStyle(isDone ? Theme.ink : Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
@@ -268,12 +308,14 @@ struct TrackScreen: View {
             }
         }
         .page("Track your order", answer?.order.shop?.name)
-        .task { await reload(isFirst: true) }
+        .onAppear { if answer == nil { answer = session.kept["order/\(number)"]?.value as? OrderAnswer } }
+        .task { await reload(isFirst: answer == nil) }
         .modifier(OrderRefresh(number: number, isRunning: answer?.order.isRunning ?? true) { await reload(isFirst: false) })
     }
     private func point(_ p: Tracking.Point) -> CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: p.latitude, longitude: p.longitude) }
     private func reload(isFirst: Bool) async {
-        do { let fresh: OrderAnswer = try await session.api.get("orders/\(number)"); withAnimation { answer = fresh } } catch { if isFirst { session.show(error) } }
+        let visit = session.visit
+        do { let fresh: OrderAnswer = try await session.api.get("orders/\(number)"); withAnimation { answer = fresh }; session.keep("order/\(number)", fresh, key: number, visit: visit) } catch { if isFirst { session.show(error) } }
     }
 }
 

@@ -68,8 +68,8 @@ import kotlinx.coroutines.*
     if (asks) AlertDialog({ asks = false }, title = { Text("Log out on this phone?") }, dismissButton = { TextButton({ asks = false }) { Text("Stay") } }, confirmButton = { TextButton({ asks = false; app.logout() }) { Text("Log out", color = Red) } })
 }
 
-@Composable private fun Group(content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().card().padding(vertical = 5.dp), content = content)
-@Composable private fun Entry(title: String, icon: ImageVector, color: Color, count: Int = 0, onClick: () -> Unit) =
+@Composable fun Group(content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().card().padding(vertical = 5.dp), content = content)
+@Composable fun Entry(title: String, icon: ImageVector, color: Color, count: Int = 0, onClick: () -> Unit) =
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(14.dp, 9.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         IconCircle(icon, color, 38.dp)
         Text(title, Modifier.weight(1f), fontWeight = FontWeight.Medium); CountBadge(count); Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Grey)
@@ -94,7 +94,7 @@ import kotlinx.coroutines.*
     Screen("Notifications") { padding ->
         Scroll(padding) {
             if (!app.isSignedIn) { SignInPrompt("Get news about your orders here."); return@Scroll }
-            val loaded = rememberLoaded {
+            val loaded = rememberLoaded(name = "notifications", alwaysAsks = true) {
                 app.api.get<ListAnswer<AppNotification>>("notifications").data.also { list ->
                     if (list.any { !it.isRead }) app.attempt { app.api.call("PUT", "notifications/read"); app.unread = app.unread.copy(notifications = 0) }
                 }
