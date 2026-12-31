@@ -32,7 +32,7 @@ struct OrdersScreen: View {
         .refreshable { await reload() }
         .task { await reload() }
     }
-    private func reload() async { pages.reset(); await load() }
+    private func reload() async { pages.restart(); await load() }
     private func load() async {
         problem = nil
         do { try await pages.loadMore { try await session.api.get("orders", ["page": "\($0)"]) } } catch is CancellationError {} catch { problem = error.localizedDescription }

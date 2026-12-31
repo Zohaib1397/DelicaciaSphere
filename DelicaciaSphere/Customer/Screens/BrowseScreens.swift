@@ -15,6 +15,8 @@ final class Pages<Item: Codable & Identifiable> {
     private var isLoading = false
 
     func reset() { items = nil; next = 1 }
+    /// Asks for the first page again, and shows the old list until it comes.
+    func restart() { next = 1 }
     func loadMore(_ fetch: (Int) async throws -> PagedAnswer<Item>) async throws {
         guard let page = next, !isLoading else { return }
         isLoading = true
@@ -56,7 +58,21 @@ struct ShopListScreen: View {
         }
         .scrollIndicators(.hidden)
         .page(category?.name ?? "All shops", category == nil ? "Everything that delivers or serves near you" : "Shops that sell it")
-        .task(id: "\(openOnly)\(sort)\(session.reloadKey)") { pages.reset(); await load() }
+        .task(id: name) { await open() }
+    }
+
+    private var name: String { "shops/\(category?.id ?? 0)/\(openOnly)/\(sort)/\(session.reloadKey)" }
+    /// The list stays as it was while the customer looks at a shop.
+    private func open() async {
+        let name = name
+        if let kept = session.kept[name], let old = kept.value as? Pages<ShopCard> {
+            pages = old
+            if kept.isFresh { return }
+            old.restart()
+        } else { pages = Pages() }
+        let new = pages
+        await load()
+        if new.items != nil, !Task.isCancelled, name == self.name { session.kept[name] = Kept(new, key: name) }
     }
 
     private var filters: some View {

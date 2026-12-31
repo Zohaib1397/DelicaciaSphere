@@ -23,6 +23,12 @@ struct RootView: View {
         .tint(session.accent)
         .preferredColorScheme(.light) // The design has no dark version.
         .task { await session.start() }
+        .task(id: session.phase == .splash) {
+            #if DEBUG
+            if Demo.isOn { return }
+            #endif
+            if session.phase != .splash { await Alerts.shared.askPermission() }
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background, session.isSignedIn { Alerts.schedule() }
             guard phase == .active, session.phase == .main else { return }
@@ -127,8 +133,12 @@ struct MainTabs: View {
         .environment(nav)
         .onChange(of: nav.tab, initial: true) { _, tab in visited.insert(tab) }
         .modifier(BucketConflict())
-        .onAppear { Alerts.shared.onOpenOrder = { nav.show(.profile, [.order($0)]) } }
-        .onDisappear { Alerts.shared.onOpenOrder = nil }
+        .onAppear { Alerts.shared.onOpen = { route in
+            // An open sheet would hide the page.
+            UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }.forEach { $0.dismiss(animated: true) }
+            if case .chat = route { nav.show(.chat, [route]) } else { nav.show(.profile, [route]) }
+        } }
+        .onDisappear { Alerts.shared.onOpen = nil }
         #if DEBUG
         .onAppear {
             guard Demo.isOn else { return }

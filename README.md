@@ -31,7 +31,9 @@ The API address is `API.baseURL` in `API.swift` and `API_URL` in `android/app/bu
 - One guest code per phone, sent with login and signup so the bucket and orders move to the account.
 - A shop or driver who logs in is logged out again and sees "Please use the Partner app".
 - Live updates use the Pusher protocol. Guests refresh on a timer.
-- Alerts come from our own server, without Firebase (backend ADR 0031). A live event, or a check in the background, asks `GET /notifications?after=` and shows what is new. The code is `Alerts.swift` and `Alerts.kt`.
+- Notifications come through Firebase, which is used for nothing else. After sign-in the phone sends its address to `POST /push/devices`, and removes it on sign-out. Until the first push arrives, the app also asks our own server (`GET /notifications?after=`) on a live event or in the background, so nobody misses news where Firebase does not work. The code is `Push` and `Alerts`, in Swift and Kotlin.
+- The Firebase files go in `android/app/google-services.json` and `DelicaciaSphere/GoogleService-Info.plist`. Both apps build and run without them, without push. They are not in this public repository; download them from the Firebase project `delicacia-staging`.
+- The Android release is signed when `../DelicaciaSphere-signing/keystore.properties` exists beside this folder (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`). Never commit the key.
 - Newer endpoints may not be on the server yet. A 404 shows a plain message, or the older way is used.
 
 ## In the design, but without an API yet
@@ -41,6 +43,6 @@ Google and Apple sign-in, card / JazzCash / Easypaisa payment, scheduled deliver
 ## Still needed
 
 - The backend branch `feature/api-customer-account` deployed: profile, picture, password, FAQs, chat list, `?after=`.
-- Alerts at once while the app is closed. Without this, Android checks about every 15 minutes and iPhone when iOS allows. For iPhone the server can send straight to Apple with an APNs key.
+- Pushes on iPhone need a paid Apple Developer team; a free personal team cannot use them. Then: choose that team, set `CODE_SIGN_ENTITLEMENTS` for Debug as it is for Release, and upload the team's APNs key (.p8) to Firebase, under Project settings, Cloud Messaging. Until then debug builds use the alerts from our own server.
 - Google Maps on Android: a key. Until then the map uses OpenStreetMap (`ui/OsmMap.kt`), whose public server is for light use only, not for a released app.
 - The address of the terms & conditions page, to link from signup.

@@ -41,7 +41,7 @@ import kotlinx.coroutines.*
 @Composable fun ShopScreen(slug: String) {
     val app = LocalApp.current
     val go = LocalGo.current
-    val loaded = rememberLoaded(app.reloadKey) { app.api.get<ShopAnswer>("shops/$slug").also { app.favoriteIds += it.favoriteIds } }
+    val loaded = rememberLoaded(app.reloadKey, name = "shop/$slug") { app.api.get<ShopAnswer>("shops/$slug").also { app.favoriteIds += it.favoriteIds } }
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
     var hours by remember { mutableStateOf(false) }

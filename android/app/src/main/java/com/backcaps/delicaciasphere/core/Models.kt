@@ -4,8 +4,9 @@ import kotlinx.serialization.Serializable
 
 // What the Delicacia Sphere API answers. Money is text and only ever shown, never added up in the app.
 
-@Serializable data class AppConfig(val timezone: String = "Asia/Karachi", val currency: String = "PKR", val colorScheme: String = "blue", val live: Live? = null) {
+@Serializable data class AppConfig(val timezone: String = "Asia/Karachi", val currency: String = "PKR", val colorScheme: String = "blue", val live: Live? = null, val push: Push? = null) {
     @Serializable data class Live(val key: String, val host: String, val port: Int, val useTls: Boolean)
+    @Serializable data class Push(val isOn: Boolean = false)
 }
 
 @Serializable data class AccountUser(val id: Int, val fullName: String, val email: String, val phoneNumber: String? = null, val avatarUrl: String? = null, val role: String)
@@ -128,6 +129,8 @@ import kotlinx.serialization.Serializable
     val postalCode: String = "", val latitude: Double? = null, val longitude: Double? = null,
 ) {
     constructor(a: Address) : this(a.id, a.label, a.addressDetails, a.houseApartmentNo.orEmpty(), a.street.orEmpty(), a.postalCode.orEmpty(), a.latitude, a.longitude)
+    /** Everything an address keeps. An order takes no postal code. */
+    fun full() = body() + if (postalCode.isNotBlank()) mapOf("postal_code" to postalCode) else emptyMap()
     fun body() = buildMap<String, Any?> {
         put("label", label); put("address_details", details)
         if (house.isNotBlank()) put("house_apartment_no", house)

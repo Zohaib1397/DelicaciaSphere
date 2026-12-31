@@ -48,7 +48,7 @@ import kotlinx.coroutines.*
 @Composable fun DishScreen(slug: String, id: Int) {
     val app = LocalApp.current
     val back = LocalBack.current
-    val loaded = rememberLoaded { app.api.get<ShopAnswer>("shops/$slug").also { app.favoriteIds += it.favoriteIds } }
+    val loaded = rememberLoaded(app.reloadKey, name = "shop/$slug") { app.api.get<ShopAnswer>("shops/$slug").also { app.favoriteIds += it.favoriteIds } }
     val dish = loaded.value?.dish(id)
     // What the customer picked, sent as it is; the server works out the price.
     var size by rememberSaveable { mutableStateOf<Int?>(null) }

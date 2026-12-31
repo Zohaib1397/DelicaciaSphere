@@ -28,6 +28,8 @@ struct DeliveryPlace: Codable, Hashable {
         longitude = a.longitude
     }
 
+    /// Everything an address keeps. An order takes no postal code.
+    var full: [String: Any] { postalCode.isEmpty ? body : body.merging(["postal_code": postalCode]) { $1 } }
     var body: [String: Any] {
         var b: [String: Any] = ["label": label, "address_details": details]
         if !house.isEmpty { b["house_apartment_no"] = house }
@@ -35,6 +37,15 @@ struct DeliveryPlace: Codable, Hashable {
         if let latitude, let longitude { b["latitude"] = latitude; b["longitude"] = longitude }
         return b
     }
+}
+
+/// An answer kept while the app runs, so a page that was open before shows at once.
+struct Kept {
+    let value: Any
+    let key: AnyHashable
+    private let at = Date()
+    init(_ value: Any, key: AnyHashable) { self.value = value; self.key = key }
+    var isFresh: Bool { Date().timeIntervalSince(at) < 120 }
 }
 
 @MainActor @Observable
@@ -58,6 +69,8 @@ final class AppSession {
     var startProblem: String?
     /// Goes up when what is on the screens may have changed: sign-in, sign-out, new place.
     var reloadKey = 0
+    /// Answers by name. Emptied at sign-out.
+    @ObservationIgnored var kept: [String: Kept] = [:]
 
     var place: DeliveryPlace? {
         didSet {
@@ -195,6 +208,10 @@ final class AppSession {
             await refreshUnread()
             await Alerts.shared.check(api)
         }
+        #if DEBUG
+        if Demo.isOn { return }
+        #endif
+        if config?.push?.isOn == true { Push.shared.register(api) }
     }
 
     private func forgetUser() {
@@ -202,6 +219,8 @@ final class AppSession {
         Alerts.shared.forget()
         api.token = nil
         Keychain.write("token", nil)
+        Task { await Push.shared.forget(api) }
+        kept = [:]
         user = nil
         needsEmailVerification = false
         bucket = nil
@@ -215,9 +234,18 @@ final class AppSession {
     // MARK: Shared data
 
     private func loadDefaultPlace() async {
-        guard place == nil, let list: ListAnswer<Address> = try? await api.get("addresses"),
-              let first = list.data.first(where: \.isDefault) ?? list.data.first, place == nil else { return }
-        await choose(DeliveryPlace(first))
+        guard let list: ListAnswer<Address> = try? await api.get("addresses") else { return }
+        if let here = place {
+            // Chosen before signing in: it becomes the first saved address.
+            guard here.addressId == nil, here.latitude != nil, list.data.isEmpty, let saved = try? await saveAddress(here) else { return }
+            await choose(DeliveryPlace(saved))
+        } else if let first = list.data.first(where: \.isDefault) ?? list.data.first { await choose(DeliveryPlace(first)) }
+    }
+
+    func saveAddress(_ place: DeliveryPlace) async throws -> Address {
+        let answer: AddressAnswer
+        if let id = place.addressId { answer = try await api.put("addresses/\(id)", place.full) } else { answer = try await api.post("addresses", place.full) }
+        return answer.address
     }
 
     func choose(_ place: DeliveryPlace?) async {

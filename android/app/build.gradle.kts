@@ -1,9 +1,17 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
 }
+
+// Without the file the app still builds, and asks our own server for alerts instead.
+if (file("google-services.json").exists()) apply(plugin = "com.google.gms.google-services")
+
+// The key is kept beside the repository, never in it. Without it the release is built unsigned.
+val signing = Properties().apply { rootDir.resolve("../../DelicaciaSphere-signing/keystore.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) } }
 
 android {
     namespace = "com.backcaps.delicaciasphere"
@@ -17,8 +25,17 @@ android {
         versionName = "1.0"
         buildConfigField("String", "API_URL", "\"https://staging-food.backcaps.com/api/v1/\"")
     }
+    signingConfigs {
+        if (signing.isNotEmpty()) create("release") {
+            storeFile = file(signing.getProperty("storeFile"))
+            storePassword = signing.getProperty("storePassword")
+            keyAlias = signing.getProperty("keyAlias")
+            keyPassword = signing.getProperty("keyPassword")
+        }
+    }
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
@@ -49,6 +66,8 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("androidx.work:work-runtime-ktx:2.10.5")
+    // Only for push notifications.
+    implementation("com.google.firebase:firebase-messaging:25.0.1")
     // Maps without a key. Google Maps can take its place in ui/OsmMap.kt once the key is ready.
     implementation("org.osmdroid:osmdroid-android:6.1.20")
     testImplementation("junit:junit:4.13.2")

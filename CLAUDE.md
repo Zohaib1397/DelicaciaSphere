@@ -18,7 +18,17 @@ The backend and website are in the private repo `ibnay-Hussain/food-app`.
 
 - Swagger is the contract: <https://staging-food.backcaps.com/docs?api-docs.json>
 
-Last read: `develop` at `59b8de8` (30 December 2026). Newest record: 0030. Record 0031 (account pages, chat list, alerts without Firebase) is written on the branch `feature/api-customer-account`, not merged yet.
+Last read: `develop` at `dd19e5e` (31 December 2026). Newest record: 0032. Not in the apps yet: the banner styles of record 0031.
+
+The apps differ from record 0032 in one thing: since 31 December 2026 the owner wants Firebase in both apps, for notifications only.
+
+### Changing the backend
+
+- Build every feature for both the website and the API.
+- Fetch `develop` and check its last ADR number before writing a new record.
+- Run `php artisan l5-swagger:generate` before every commit, and commit the result.
+- Start commit messages with `feat:` or `fix:`.
+- A merge to `develop` deploys to staging.
 
 ## Design
 

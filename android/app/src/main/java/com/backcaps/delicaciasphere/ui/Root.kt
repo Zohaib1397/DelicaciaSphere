@@ -92,9 +92,17 @@ fun Context.open(link: String) { runCatching { startActivity(Intent(if (link.sta
                     when (it) { Phase.Splash -> Splash(app); Phase.Welcome -> AuthFlow(); Phase.Main -> Main(app) }
                 }
                 Notice(app)
+                AskForAlerts(app)
             }
         }
     }
+}
+
+/** Asked when the app first opens, never in the middle of an order. */
+@Composable private fun AskForAlerts(app: AppState) {
+    val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {}
+    val isOpen = app.phase != Phase.Splash
+    LaunchedEffect(isOpen) { if (isOpen && app.shouldAskForAlerts()) ask.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
 }
 
 @Composable private fun Notice(app: AppState) = Box(Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp), Alignment.TopCenter) {

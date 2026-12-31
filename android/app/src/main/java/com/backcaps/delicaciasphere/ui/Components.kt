@@ -209,10 +209,34 @@ class Loaded<T>(private val load: suspend () -> T) {
     var problem by mutableStateOf<String?>(null)
     suspend fun reload() { try { value = load(); problem = null } catch (e: ApiException) { problem = e.message } }
 }
-@Composable fun <T> rememberLoaded(vararg keys: Any?, load: suspend () -> T): Loaded<T> {
-    val loaded = remember { Loaded(load) }
-    LaunchedEffect(*keys) { loaded.reload() }
+/** With a [name] the answer is kept, so the page opens with it next time. It is asked for again when [keys] changed or it is no longer fresh. */
+@Suppress("UNCHECKED_CAST")
+@Composable fun <T> rememberLoaded(vararg keys: Any?, name: String? = null, alwaysAsks: Boolean = false, load: suspend () -> T): Loaded<T> {
+    val app = LocalApp.current
+    val loaded = remember { Loaded(load).apply { value = name?.let { app.kept[it]?.value as T? } } }
+    LaunchedEffect(*keys) {
+        val kept = name?.let { app.kept[it] }
+        if (kept != null && !alwaysAsks && kept.isFresh && kept.keys == keys.toList()) return@LaunchedEffect
+        val turn = app.reloadKey
+        loaded.reload()
+        val value = loaded.value
+        // Not kept when the customer signed out or moved meanwhile.
+        if (name != null && value != null && turn == app.reloadKey && loaded.problem == null) app.kept[name] = Kept(value, keys.toList())
+    }
     return loaded
+}
+/** The pages of a list, kept as they are while the customer looks at something else. */
+@Suppress("UNCHECKED_CAST")
+@Composable fun <T> rememberPages(name: String, alwaysAsks: Boolean = false, make: () -> Pages<T>): Pages<T> {
+    val app = LocalApp.current
+    val pages = remember(name) { app.kept[name]?.value as Pages<T>? ?: make() }
+    LaunchedEffect(pages) {
+        if (pages.items != null && !alwaysAsks && app.kept[name]?.isFresh == true) return@LaunchedEffect
+        val turn = app.reloadKey
+        pages.reload()
+        if (pages.items != null && turn == app.reloadKey && pages.problem == null) app.kept[name] = Kept(pages, emptyList())
+    }
+    return pages
 }
 @Composable fun <T> Loaded<T>.Show(content: @Composable (T) -> Unit) {
     val scope = rememberCoroutineScope()

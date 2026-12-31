@@ -44,8 +44,7 @@ import kotlinx.coroutines.*
     val app = LocalApp.current
     val go = LocalGo.current
     var filter by rememberSaveable { mutableStateOf("running") }
-    val pages = remember { Pages<Order>({ it.orderNumber }) { app.api.get("orders", mapOf("page" to "$it")) } }
-    LaunchedEffect(Unit) { pages.reload() }
+    val pages = rememberPages("orders", alwaysAsks = true) { Pages<Order>({ it.orderNumber }) { app.api.get("orders", mapOf("page" to "$it")) } }
     Screen("My orders") { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(16.dp, 6.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item { PillPicker(listOf("running" to "Running", "delivered" to "Completed", "cancelled" to "Cancelled"), filter) { filter = it } }

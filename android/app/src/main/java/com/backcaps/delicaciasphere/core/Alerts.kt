@@ -25,9 +25,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * Alerts from our own server, without Firebase (ADR 0031). While the app is open, a live event says there is
- * something new. In the background the phone asks about every 15 minutes, the shortest time Android allows.
- * Either way it asks for the messages after the last one it showed.
+ * The phone's notifications. They come as pushes through Firebase (Push.kt). Until the first push arrives the
+ * phone also asks our own server: on a live event while the app is open, and about every 15 minutes in the
+ * background. So nobody misses news where Firebase does not work.
  */
 class Alerts(private val context: Context) {
     private val store = Store(context)
@@ -44,16 +44,34 @@ class Alerts(private val context: Context) {
         val list = try { api.get<ListAnswer<AppNotification>>("notifications", if (seen != null) mapOf("after" to "$seen") else emptyMap()).data } catch (_: ApiException) { return@withLock }
         store[LAST] = "${maxOf(list.maxOfOrNull { it.id } ?: 0, seen ?: 0)}"
         // A server without `after` answers with the whole list, so older ones are dropped here too.
-        if (seen != null) list.filter { it.id > seen && !it.isRead }.sortedBy { it.id }.forEach(::show)
+        if (seen != null && !pushArrives()) list.filter { it.id > seen && !it.isRead }.sortedBy { it.id }.forEach {
+            fromServer += it.title to it.body
+            show(it.id, it.title, it.body, mapOf(ORDER to it.orderNumber))
+        }
     }
 
-    private fun show(item: AppNotification) {
+    /** A push that came while the app is open. Android shows the others itself. */
+    fun showPush(id: Int, title: String, body: String?, data: Map<String, String>) {
+        pushArrived()
+        if (!fromServer.remove(title to body)) show(id, title, body, data)
+    }
+
+    /** From now on the pushes are enough. */
+    fun pushArrived() { store[PUSH_ARRIVED] = "1" }
+
+    private fun pushArrives(): Boolean {
+        if (store[PUSH_ARRIVED] == null && context.getSystemService(NotificationManager::class.java).activeNotifications.any { it.tag?.startsWith("FCM-") == true }) pushArrived()
+        return store[PUSH_ARRIVED] != null
+    }
+
+    private fun show(id: Int, title: String, body: String?, data: Map<String, String?>) {
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
-        val open = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra(ORDER, item.orderNumber)
-        val tap = PendingIntent.getActivity(context, item.id, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        NotificationManagerCompat.from(context).notify(item.id, NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(R.drawable.ic_alert).setContentTitle(item.title).setContentText(item.body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(item.body)).setContentIntent(tap).setAutoCancel(true)
+        val open = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        data.forEach { (key, value) -> open.putExtra(key, value) }
+        val tap = PendingIntent.getActivity(context, id, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        NotificationManagerCompat.from(context).notify(id, NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_alert).setContentTitle(title).setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body)).setContentIntent(tap).setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH).setDefaults(NotificationCompat.DEFAULT_ALL).build())
     }
 
@@ -65,6 +83,8 @@ class Alerts(private val context: Context) {
     /** After signing out the next person starts fresh. */
     fun forget() {
         store[LAST] = null
+        store[PUSH_ARRIVED] = null
+        fromServer.clear()
         NotificationManagerCompat.from(context).cancelAll()
         WorkManager.getInstance(context).cancelUniqueWork(WORK)
     }
@@ -73,6 +93,10 @@ class Alerts(private val context: Context) {
         /** The channel id the API names in `push.android_channel`. */
         const val CHANNEL = "orders"
         const val ORDER = "order_number"
+        const val CHAT = "conversation_id"
+        private const val PUSH_ARRIVED = "push_arrived"
+        /** Shown from our server already, so the push with the same words is not shown again. */
+        private val fromServer: MutableSet<Pair<String, String?>> = java.util.concurrent.ConcurrentHashMap.newKeySet()
         private const val LAST = "last_alert"
         private const val WORK = "alerts"
         /** The app and the background work never show the same message twice. */

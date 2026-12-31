@@ -44,7 +44,7 @@ import kotlinx.coroutines.*
     val go = LocalGo.current
     val context = LocalContext.current
     var places by remember { mutableStateOf(false) }
-    val home = rememberLoaded(app.reloadKey) { app.api.get<HomeAnswer>("home").also { app.favoriteIds += it.favoriteIds } }
+    val home = rememberLoaded(app.reloadKey, name = "home") { app.api.get<HomeAnswer>("home").also { app.favoriteIds += it.favoriteIds } }
 
     fun open(banner: Banner) {
         val href = banner.href ?: return

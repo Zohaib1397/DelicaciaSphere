@@ -58,11 +58,14 @@ private fun Modifier.sheet() = fillMaxSize().background(Canvas).navigationBarsPa
     val scope = rememberCoroutineScope()
     var addresses by remember { mutableStateOf<List<Address>?>(null) }
     var map by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { if (app.isSignedIn) app.attempt { addresses = app.api.get<ListAnswer<Address>>("addresses").data }; if (addresses == null) addresses = emptyList() }
+    var isKnown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { if (app.isSignedIn) app.attempt { addresses = app.api.get<ListAnswer<Address>>("addresses").data; isKnown = true }; if (addresses == null) addresses = emptyList() }
     val use: suspend (DeliveryPlace) -> Unit = { place ->
         // A place moved on the map is no longer the saved address it came from.
-        val saved = addresses?.find { it.id == place.addressId }
-        app.choose(if (saved != null && DeliveryPlace(saved) != place) place.copy(addressId = null) else place)
+        val isSaved = place.addressId != null && (!isKnown || addresses.orEmpty().any { DeliveryPlace(it) == place })
+        val new = if (isSaved) place else place.copy(addressId = null)
+        // A new place joins the customer's addresses, as "Save as" says.
+        app.choose(if (app.isSignedIn && !isSaved) DeliveryPlace(app.saveAddress(new)) else new)
         onClose()
     }
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
@@ -94,7 +97,6 @@ private fun Modifier.sheet() = fillMaxSize().background(Canvas).navigationBarsPa
     var removing by remember { mutableStateOf<Address?>(null) }
     val (work, run) = rememberWork()
     val loaded = rememberLoaded { app.api.get<ListAnswer<Address>>("addresses").data }
-    fun DeliveryPlace.full() = body() + if (postalCode.isNotBlank()) mapOf("postal_code" to postalCode) else emptyMap()
 
     Screen("Addresses", "Where we bring your food", bottom = { PrimaryButton("Add new address", icon = Icons.Default.Add) { editing = DeliveryPlace() } }) { padding ->
         Scroll(padding) {
@@ -119,7 +121,7 @@ private fun Modifier.sheet() = fillMaxSize().background(Canvas).navigationBarsPa
             Column(Modifier.sheet()) {
                 PageHeader(if (start.addressId == null) "New address" else "Change address", "Move the map to your place", { editing = null }, close = true)
                 AddressForm(start, if (start.addressId == null) "Add address" else "Save changes", null) { place ->
-                    val saved = (if (place.addressId != null) app.api.put<AddressAnswer>("addresses/${place.addressId}", place.full()) else app.api.post("addresses", place.full())).address
+                    val saved = app.saveAddress(place)
                     if (app.place == null || app.place?.addressId == saved.id) app.choose(DeliveryPlace(saved))
                     loaded.reload()
                     editing = null

@@ -43,7 +43,7 @@ import kotlinx.coroutines.*
     TabScreen {
         ScreenTitle("Chats")
         if (!app.isSignedIn) { SignInPrompt("Chat with shops, drivers and our support team."); return@TabScreen }
-        val threads = rememberLoaded(app.user?.id) {
+        val threads = rememberLoaded(app.user?.id, name = "chats", alwaysAsks = true) {
             try { return@rememberLoaded app.api.get<ListAnswer<ChatThread>>("chats").data.also { app.refreshUnread() } } catch (e: ApiException) { if (!e.isMissing) throw e }
             // A server without the list: the running orders are asked for theirs.
             coroutineScope {

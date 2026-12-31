@@ -77,7 +77,7 @@ import kotlinx.coroutines.*
 
 @Composable fun FavoritesScreen() {
     val app = LocalApp.current
-    val loaded = rememberLoaded(app.reloadKey) { app.api.get<ListAnswer<DishCard>>("favorites").data.also { list -> app.favoriteIds = list.map { it.id }.toSet() } }
+    val loaded = rememberLoaded(app.reloadKey, name = "favorites", alwaysAsks = true) { app.api.get<ListAnswer<DishCard>>("favorites").data.also { list -> app.favoriteIds = list.map { it.id }.toSet() } }
     Screen("Favorites", "Dishes you marked with a heart") { padding ->
         Scroll(padding, 840.dp) {
             loaded.Show { dishes ->

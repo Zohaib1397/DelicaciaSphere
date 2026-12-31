@@ -102,7 +102,6 @@ struct CheckoutScreen: View {
             do {
                 let answer: OrderOnly = try await session.api.post("checkout", body)
                 withAnimation { placed = answer.order }
-                if session.isSignedIn { Task { await Alerts.shared.askPermission() } }
             } catch { problem = error.localizedDescription }
             await session.refreshBucket()
             isBusy = false

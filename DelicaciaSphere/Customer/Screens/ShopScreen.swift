@@ -16,7 +16,7 @@ struct ShopScreen: View {
     var body: some View {
         ScrollViewReader { scroll in
             ScrollView {
-                Loader(key: session.reloadKey, value: $answer, load: load) { answer in
+                Loader(key: session.reloadKey, name: "shop/\(slug)", value: $answer, load: load) { answer in
                     LazyVStack(alignment: .leading, spacing: 12, pinnedViews: .sectionHeaders) {
                         cover(answer.shop)
                         info(answer)

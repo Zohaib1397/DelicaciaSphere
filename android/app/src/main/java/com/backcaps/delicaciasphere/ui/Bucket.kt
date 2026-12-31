@@ -150,9 +150,6 @@ import kotlinx.coroutines.*
     var places by remember { mutableStateOf(false) }
     var placed by remember { mutableStateOf<Order?>(null) }
     val (work, run) = rememberWork()
-    // Asked once there is an order to hear about, not when the app first opens.
-    val alerts = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {}
-    LaunchedEffect(placed) { if (placed != null && app.isSignedIn && android.os.Build.VERSION.SDK_INT >= 33) alerts.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
     val loaded = rememberLoaded(app.reloadKey) {
         app.api.get<CheckoutInfo>("checkout").also {
             app.bucket = it.bucket

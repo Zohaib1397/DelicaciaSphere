@@ -41,13 +41,14 @@ import kotlinx.coroutines.*
     val app = LocalApp.current
     var openOnly by rememberSaveable { mutableStateOf(false) }
     var sort by rememberSaveable { mutableStateOf("popular") }
-    val pages = remember(openOnly, sort, app.reloadKey) {
+    val open = if (openOnly) "1" else "0"
+    val order = sort
+    val pages = rememberPages("shops/$categoryId/$open/$order/${app.reloadKey}") {
         Pages<ShopCard>({ it.id }) { page ->
             if (categoryId != null) app.api.get("categories/$categoryId/shops", mapOf("page" to "$page"))
-            else app.api.get("shops", mapOf("page" to "$page", "open" to if (openOnly) "1" else "0", "sort" to sort))
+            else app.api.get("shops", mapOf("page" to "$page", "open" to open, "sort" to order))
         }
     }
-    LaunchedEffect(pages) { pages.reload() }
     Screen(name, if (categoryId == null) "Everything that delivers or serves near you" else "Shops that sell it") { padding ->
         LazyVerticalGrid(GridCells.Adaptive(300.dp), Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(16.dp, 6.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             if (categoryId == null) item(span = { GridItemSpan(maxLineSpan) }) {

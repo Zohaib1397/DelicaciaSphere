@@ -9,7 +9,7 @@ import SwiftUI
 
 @main
 struct DelicaciaSphereApp: App {
-    init() { Alerts.shared.start() }
+    @UIApplicationDelegateAdaptor private var delegate: AppDelegate
 
     var body: some Scene {
         WindowGroup {

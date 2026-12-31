@@ -17,7 +17,7 @@ struct DishScreen: View {
 
     var body: some View {
         ScrollView {
-            Loader(key: dishId, value: $shop, load: load) { shop in
+            Loader(key: session.reloadKey, name: "shop/\(slug)", value: $shop, load: load) { shop in
                 if let dish = find(shop) { DishDetails(dish: dish, shop: shop) }
                 else { EmptyState(icon: "fork.knife", title: "Not on the menu now", text: "Have a look at what else the shop has.", button: "Go back") { dismiss() }.padding(.top, 80) }
             }

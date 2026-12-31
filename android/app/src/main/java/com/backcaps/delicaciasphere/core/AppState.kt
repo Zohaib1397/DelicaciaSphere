@@ -2,6 +2,7 @@ package com.backcaps.delicaciasphere.core
 
 import android.app.Application
 import android.os.Build
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -18,12 +19,19 @@ enum class Phase { Splash, Welcome, Main }
 /** A bucket holds one shop. This waits for the customer to say whether to start a new one. */
 class PendingAdd(val message: String, val path: String, val body: Map<String, Any?>, val done: () -> Unit)
 
+/** An answer kept while the app runs, so a page that was open before shows at once. */
+class Kept(val value: Any, val keys: List<Any?>) {
+    private val at = SystemClock.elapsedRealtime()
+    val isFresh get() = SystemClock.elapsedRealtime() - at < 120_000
+}
+
 class AppState(app: Application, val api: Api) : AndroidViewModel(app) {
     constructor(app: Application) : this(app, Api())
 
     private val store = Store(app)
     val live = LiveUpdates(api, viewModelScope)
     private val alerts = Alerts(app)
+    private val push = Push(app)
 
     var phase by mutableStateOf(Phase.Splash)
     var config by mutableStateOf<AppConfig?>(null); private set
@@ -40,6 +48,9 @@ class AppState(app: Application, val api: Api) : AndroidViewModel(app) {
     /** Goes up when what is on the screens may have changed: sign-in, sign-out, new place. */
     var reloadKey by mutableIntStateOf(0); private set
     var place by mutableStateOf<DeliveryPlace?>(null); private set
+
+    /** Answers by name. Emptied at sign-out. */
+    val kept = mutableMapOf<String, Kept>()
 
     val isSignedIn get() = user != null
 
@@ -133,14 +144,20 @@ class AppState(app: Application, val api: Api) : AndroidViewModel(app) {
         needsEmailVerification = needsVerification
         live.start(config?.live)
         viewModelScope.launch {
-            if (place == null) attempt {
+            attempt {
                 val list = api.get<ListAnswer<Address>>("addresses").data
-                (list.find { it.isDefault } ?: list.firstOrNull())?.let { if (place == null) choose(DeliveryPlace(it)) }
+                val here = place
+                if (here == null) (list.find { it.isDefault } ?: list.firstOrNull())?.let { choose(DeliveryPlace(it)) }
+                // Chosen before signing in: it becomes the first saved address.
+                else if (here.addressId == null && here.latitude != null && list.isEmpty()) choose(DeliveryPlace(saveAddress(here)))
             }
             refreshUnread()
             checkAlerts()
         }
-        if (api.demo == null) alerts.watchInBackground()
+        if (api.demo == null) {
+            alerts.watchInBackground()
+            if (config?.push?.isOn == true) viewModelScope.launch { push.register(api) }
+        }
     }
 
     /** Shows what is new as phone notifications. */
@@ -148,10 +165,11 @@ class AppState(app: Application, val api: Api) : AndroidViewModel(app) {
 
     private fun forgetUser() {
         live.stop()
-        if (api.demo == null) alerts.forget()
         api.token = null
+        if (api.demo == null) { alerts.forget(); viewModelScope.launch { push.forget(api) } }
         store.setSecret("token", null)
         store["is_guest"] = null
+        kept.clear()
         user = null
         needsEmailVerification = false
         bucket = null
@@ -159,6 +177,16 @@ class AppState(app: Application, val api: Api) : AndroidViewModel(app) {
         unread = UnreadCounts()
         keepPlace(null)
         reloadKey++
+    }
+
+    suspend fun saveAddress(place: DeliveryPlace): Address =
+        (if (place.addressId != null) api.put<AddressAnswer>("addresses/${place.addressId}", place.full()) else api.post("addresses", place.full())).address
+
+    /** True once per phone, when the app first opens. */
+    fun shouldAskForAlerts(): Boolean {
+        if (api.demo != null || Build.VERSION.SDK_INT < 33 || store["asked_alerts"] != null) return false
+        store["asked_alerts"] = "1"
+        return true
     }
 
     suspend fun choose(new: DeliveryPlace?) { keepPlace(new); reloadKey++; refreshBucket() }

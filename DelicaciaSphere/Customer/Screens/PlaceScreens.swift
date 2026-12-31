@@ -16,6 +16,7 @@ struct PlacePicker: View {
     var shopArea: CheckoutInfo.ShopArea?
     @State private var addresses: [Address] = []
     @State private var isLoading = true
+    @State private var isKnown = false
     @State private var showsMap = false
 
     var body: some View {
@@ -27,7 +28,7 @@ struct PlacePicker: View {
             }
         }
         .task {
-            if session.isSignedIn, let answer: ListAnswer<Address> = try? await session.api.get("addresses") { addresses = answer.data }
+            if session.isSignedIn, let answer: ListAnswer<Address> = try? await session.api.get("addresses") { addresses = answer.data; isKnown = true }
             isLoading = false
         }
     }
@@ -36,7 +37,7 @@ struct PlacePicker: View {
         ScrollView {
             VStack(spacing: 14) {
                 ForEach(addresses) { address in
-                    Button { Task { await use(DeliveryPlace(address)) } } label: {
+                    Button { Task { try? await use(DeliveryPlace(address)) } } label: {
                         HStack {
                             AddressLabel(address: address)
                             if session.place?.addressId == address.id { Image(systemName: "checkmark.circle.fill").font(.system(size: 20)).foregroundStyle(.tint) }
@@ -52,10 +53,12 @@ struct PlacePicker: View {
         .navigationDestination(isPresented: $showsMap) { AddressForm(place: DeliveryPlace(), shopArea: shopArea, title: "Deliver here", save: use).page("Somewhere else", "Move the map to your place") }
     }
 
-    private func use(_ place: DeliveryPlace) async {
+    private func use(_ place: DeliveryPlace) async throws {
         var place = place
         // A place moved on the map is no longer the saved address it came from.
-        if let id = place.addressId, let saved = addresses.first(where: { $0.id == id }), DeliveryPlace(saved) != place { place.addressId = nil }
+        if isKnown, !addresses.contains(where: { DeliveryPlace($0) == place }) { place.addressId = nil }
+        // A new place joins the customer's addresses, as "Save as" says.
+        if session.isSignedIn, place.addressId == nil { place = DeliveryPlace(try await session.saveAddress(place)) }
         await session.choose(place)
         dismiss()
     }
@@ -125,22 +128,15 @@ struct AddressesScreen: View {
         let answer: ListAnswer<Address> = try await session.api.get("addresses")
         return answer.data
     }
-    private func body(_ place: DeliveryPlace) -> [String: Any] {
-        var body = place.body
-        if !place.postalCode.isEmpty { body["postal_code"] = place.postalCode }
-        return body
-    }
     private func save(_ place: DeliveryPlace) async throws {
-        let answer: AddressAnswer
-        if let id = place.addressId { answer = try await session.api.put("addresses/\(id)", body(place)) }
-        else { answer = try await session.api.post("addresses", body(place)) }
-        if session.place == nil || session.place?.addressId == answer.address.id { await session.choose(DeliveryPlace(answer.address)) }
+        let saved = try await session.saveAddress(place)
+        if session.place == nil || session.place?.addressId == saved.id { await session.choose(DeliveryPlace(saved)) }
         addresses = try await load()
         editing = nil
     }
     private func makeDefault(_ address: Address) {
         Task {
-            var b = body(DeliveryPlace(address))
+            var b = DeliveryPlace(address).full
             b["is_default"] = true
             do { let _: AddressAnswer = try await session.api.put("addresses/\(address.id)", b); addresses = try await load() } catch { session.show(error) }
         }

@@ -360,8 +360,11 @@ struct EmptyState: View {
 }
 
 /// Loads something, and shows grey shapes, the problem with a retry, or the content.
+/// With a name the answer is kept, so the page opens with it next time. It is asked for again when the key changed or it is no longer fresh.
 struct Loader<Value, Content: View>: View {
+    @Environment(AppSession.self) private var session
     let key: AnyHashable
+    var name: String?
     @Binding var value: Value?
     let load: () async throws -> Value
     @ViewBuilder let content: (Value) -> Content
@@ -370,14 +373,26 @@ struct Loader<Value, Content: View>: View {
 
     var body: some View {
         Group {
-            if let value { content(value) }
+            if let value = value ?? kept?.value as? Value { content(value) }
             else if let problem { EmptyState(icon: "wifi.exclamationmark", title: "That did not load", text: problem, button: "Try again") { self.problem = nil; attempt += 1 } }
             else { Skeleton() }
         }
         .task(id: [key, AnyHashable(attempt)]) { await reload() }
     }
+    private var kept: Kept? { name.flatMap { session.kept[$0] } }
     private func reload() async {
-        do { value = try await load(); problem = nil }
+        if let kept {
+            if value == nil { value = kept.value as? Value }
+            if kept.isFresh, kept.key == key { return }
+        }
+        // Not kept when the customer signed out or moved meanwhile.
+        let turn = session.reloadKey
+        do {
+            let new = try await load()
+            value = new
+            problem = nil
+            if let name, turn == session.reloadKey { session.kept[name] = Kept(new, key: key) }
+        }
         catch is CancellationError {}
         catch { if value == nil { problem = error.localizedDescription } }
     }

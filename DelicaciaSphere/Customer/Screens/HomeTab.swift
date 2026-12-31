@@ -18,7 +18,7 @@ struct HomeTab: View {
                 topBar
                 searchBar
                 if session.needsEmailVerification { VerifyEmailBanner() }
-                Loader(key: session.reloadKey, value: $home, load: load) { home in
+                Loader(key: session.reloadKey, name: "home", value: $home, load: load) { home in
                     VStack(alignment: .leading, spacing: 22) {
                         if !home.offers.isEmpty { offers(home.offers) }
                         categories(home.categories)

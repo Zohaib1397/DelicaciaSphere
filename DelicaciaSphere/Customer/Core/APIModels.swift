@@ -10,10 +10,12 @@ import Foundation
 
 struct AppConfig: Codable {
     struct Live: Codable { let key: String; let host: String; let port: Int; let useTls: Bool }
+    struct Push: Codable { let isOn: Bool }
     let timezone: String
     let currency: String
     let colorScheme: String
     let live: Live?
+    var push: Push?
 }
 
 struct AccountUser: Codable, Identifiable {
