@@ -8,7 +8,7 @@ import org.junit.Test
 class ReorderTest {
     private val dish = MenuProduct(17, "Chicken Biryani", price = "350.00", sizes = listOf(PricedChoice(1, "Half", "350.00"), PricedChoice(2, "Full", "600.00")),
         toppings = listOf(PricedChoice(5, "Raita", "50.00")), ingredients = listOf(NamedChoice(8, "Onion")), drinks = listOf(MenuDrink(3, "Cola", "500ml", "90.00")))
-    private val menu = ShopAnswer(ShopDetail(8, "Biryani Darbar", "biryani-darbar-8", isOpen = true), listOf(MenuSection("a", "Rice", listOf(dish))), listOf(MenuDrink(4, "Water", "1.5L", "80.00")), RatingSummary())
+    private val menu = ShopAnswer(ShopDetail(8, "Biryani Darbar", "biryani-darbar-8", isOpen = true), listOf(MenuSection("a", "Rice", listOf(dish))), drinks = listOf(MenuDrink(4, "Water", "1.5L", "80.00")), rating = RatingSummary())
     private fun item(title: String = "Chicken Biryani", size: String? = "Full", toppings: List<String> = emptyList(), leftOut: List<String> = emptyList(), drinks: List<Order.Extra> = emptyList()) =
         Order.Item(1, title, sizeName = size, quantity = 2, totalPrice = "0", toppings = toppings.map { Order.Extra(it) }, leftOut = leftOut, drinks = drinks, note = "Spicy")
 

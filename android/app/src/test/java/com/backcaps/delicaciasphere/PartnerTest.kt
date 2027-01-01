@@ -44,6 +44,7 @@ class PartnerTest : PartnerRun() {
     @Test @Config(qualifiers = "w392dp-h2300dp-xhdpi") fun shopForms() {
         open("shop"); show("p7-dish", DishEditRoute(17)); show("p8-shop-profile", ShopProfileRoute); show("p9-delivery", ShopDeliveryRoute)
         show("q1-drivers", OwnDriversRoute); show("q2-payments", PaymentsRoute); show("q3-account", ShopAccountRoute); show("q4-statements", StatementsRoute); show("q5-statement", StatementRoute(5))
+        show("r1-offers", OffersRoute); compose.onAllNodesWithText("Change").onFirst().performClick(); settle(500); save("r2-offer"); show("r3-extras", ExtrasRoute); compose.onNodeWithText("Drinks").performClick(); settle(500); save("r4-drinks")
     }
     @Test fun changesAreNotLostByGoingBack() {
         open("shop")
@@ -54,6 +55,29 @@ class PartnerTest : PartnerRun() {
         compose.onNodeWithText("Keep editing").performClick(); settle(300)
         compose.onNodeWithText("Save dish").performClick(); settle(500)
         assertTrue("POST vendor/products/17" in asked)
+    }
+    /** The styles with a picture, drawn with a real one: the words must stay readable and nothing may spill out. */
+    @Test fun bannersWithPictures() {
+        val picture = java.io.File("src/main/res/drawable-nodpi/logo.png").readBytes()
+        val b = Banner(1, "Hot & Crispy Offer", "Get up to 20% off", href = "#", discountPercent = "20")
+        app = AppState(compose.activity.application, Api().apply { demo = Demo.partner("shop") }, isPartner = true)
+        compose.setContent { CompositionLocalProvider(LocalInspectionMode provides true, LocalApp provides app) { androidx.compose.material3.MaterialTheme(typography = androidx.compose.material3.Typography()) {
+            androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier, androidx.compose.foundation.layout.Arrangement.spacedBy(androidx.compose.ui.unit.Dp(10f))) {
+                listOf(b.copy(style = "background"), b.copy(style = "background", textAlign = "right", textColor = "dark", shadeStrength = "strong"), b.copy(style = "color", textAlign = "left"), b.copy(style = "picture", pictureFit = "whole"), b.copy(style = "picture"))
+                    .forEach { BannerSlide(it, androidx.compose.ui.unit.Dp(if (it.style == "picture") 112f else 160f), picture) }
+            }
+        } } }
+        settle(400); save("s1-banners")
+    }
+    /** An offer cannot be brought back, so one tap never deletes it. */
+    @Test fun deletingAnOfferAsks() {
+        open("shop")
+        compose.runOnIdle { app.opening = OffersRoute }; settle(600)
+        compose.onAllNodesWithText("Change").onFirst().performClick(); settle(500)
+        compose.onNodeWithText("Delete this offer").performScrollTo().performClick(); settle(300)
+        assertFalse("DELETE vendor/offers/1" in asked)
+        compose.onNodeWithText("Delete").performClick(); settle(400)
+        assertTrue("DELETE vendor/offers/1" in asked)
     }
     @Test fun turningADriverOffAsks() {
         open("shop")

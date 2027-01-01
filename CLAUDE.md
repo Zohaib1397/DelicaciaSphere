@@ -21,7 +21,7 @@ The backend and website are in the private repo `ibnay-Hussain/food-app`.
 
 - Swagger is the contract: <https://staging-food.backcaps.com/docs?api-docs.json>
 
-Last read: `develop` at `9219b3e` (31 December 2026). Newest record: 0034. Not in the apps yet: the banner styles of record 0031, and from record 0033 offers, and adding drinks and pictures to extras.
+Last read: `develop` at `9219b3e` (31 December 2026). Newest record: 0034. The apps cover all of 0030 to 0034.
 
 The apps differ from record 0032 in one thing: since 31 December 2026 the owner wants Firebase in both apps, for notifications only.
 

@@ -44,13 +44,24 @@ import kotlinx.serialization.Serializable
 )
 @Serializable data class ShopProductAnswer(val product: ShopProduct)
 @Serializable data class IdName(val id: Int, val name: String)
-@Serializable data class ShopExtra(val id: Int, val name: String, val isGlobal: Boolean = true, val defaultPrice: String? = null, val price: String? = null, val volume: String? = null) {
+@Serializable data class ShopExtra(val id: Int, val name: String, val isGlobal: Boolean = true, val isActive: Boolean = true, val imageUrl: String? = null, val drinkType: String? = null, val defaultPrice: String? = null, val price: String? = null, val volume: String? = null) {
     val title get() = listOfNotNull(name, volume).joinToString(" ")
 }
 /** What a dish can be made of. Only what is switched on. */
 @Serializable data class ProductChoices(val categories: List<IdName>, val vendorCategories: List<IdName> = emptyList(), val sizes: List<ShopExtra> = emptyList(), val ingredients: List<ShopExtra> = emptyList(), val toppings: List<ShopExtra> = emptyList(), val drinks: List<ShopExtra> = emptyList())
 @Serializable data class ShopCategoryAnswer(val category: IdName)
 @Serializable data class ShopExtraAnswer(val item: ShopExtra)
+
+/** A banner of the shop, as its form needs it. Times are the platform's own clock, "2027-01-05T18:00". */
+@Serializable data class ShopOffer(
+    val id: Int, val type: String, val title: String, val subtitle: String? = null, val style: String = "color", val pictureFit: String = "fill", val colorFrom: String? = null, val colorTo: String? = null, val gradientAngle: Int = 135,
+    val textColor: String = "light", val textAlign: String = "left", val shadeStrength: String = "medium", val shadeColor: String? = null, val imageUrl: String? = null, val discountPercent: String? = null,
+    val targetType: String? = null, val targetId: Int? = null, val targetUrl: String? = null, val sortOrder: Int = 0, val validFrom: String? = null, val validTo: String? = null, val hasEnded: Boolean = false, val isActive: Boolean = true,
+) {
+    fun banner() = Banner(id, title, subtitle, imageUrl, "#", targetType == "url", type, style, pictureFit, colorFrom, colorTo, gradientAngle, textColor, textAlign, shadeStrength, shadeColor, discountPercent)
+}
+@Serializable data class ShopOfferAnswer(val offer: ShopOffer)
+@Serializable data class OfferTargets(val products: List<IdName> = emptyList(), val categories: List<IdName> = emptyList())
 
 @Serializable data class ShopSettings(val shop: Profile, val delivery: Delivery) {
     @Serializable data class Profile(val shopName: String, val logoUrl: String? = null, val coverUrl: String? = null, val phoneNumber: String? = null, val address: String? = null, val latitude: String? = null, val longitude: String? = null, val openingHours: List<Day> = emptyList())

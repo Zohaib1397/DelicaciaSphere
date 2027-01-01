@@ -68,6 +68,7 @@ import kotlinx.coroutines.*
                 }
             }
             item {
+                if (answer.offers.isNotEmpty()) { BannerPager(answer.offers); Spacer(Modifier.height(12.dp)) }
                 CardColumn {
                     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                         Row(Modifier.clickable { go(ReviewsRoute(slug)) }.heightIn(min = 40.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Rating(answer.rating.average, answer.rating.count); Small("Reviews"); Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(18.dp), Grey) }

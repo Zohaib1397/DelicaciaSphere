@@ -172,7 +172,7 @@ struct DishEditScreen: View {
             }
             picks("Drinks", "Drinks customers can add to this dish.") {
                 ForEach(c.drinks) { one in chip(one.title + (one.price.map { " · " + Show.money($0) } ?? ""), f.drinks.contains(one.id)) { form.wrappedValue.drinks.formSymmetricDifference([one.id]) } }
-                if c.drinks.isEmpty { Text("There are no drinks to pick yet. Add them on our website.").font(Theme.font(.footnote)).foregroundStyle(Theme.muted) }
+                ChipButton(title: "New", icon: "plus", isSoft: true) { adds = .drinks }
             }
             VStack(spacing: 12) {
                 SwitchRow(title: "Show on the menu", note: "A hidden dish stays saved.", isOn: form.isActive)
@@ -228,7 +228,7 @@ struct DishEditScreen: View {
         Task { do { try await work(); session.notice = notice; dismiss() } catch { problem = error.localizedDescription }; isBusy = false }
     }
     /// The new one is picked at once.
-    private func add(_ kind: Extra, _ name: String, _ price: String) async throws {
+    private func add(_ kind: Extra, _ name: String, _ price: String, _ volume: String) async throws {
         if kind == .heading {
             let answer: ShopCategoryAnswer = try await session.api.post("vendor/shop-categories", ["name": name, "is_active": true])
             choices?.vendorCategories.append(answer.category)
@@ -237,42 +237,47 @@ struct DishEditScreen: View {
         }
         var body: [String: Any] = ["name": name, "is_active": true]
         if kind == .toppings { body["default_price"] = price }
+        if kind == .drinks { body["price"] = price; if !volume.isEmpty { body["volume"] = volume } }
         let answer: ShopExtraAnswer = try await session.api.post("vendor/extras/\(kind.rawValue)", body)
         switch kind {
         case .sizes: choices?.sizes.append(answer.item); form?.sizes[answer.item.id] = form?.price ?? ""
         case .toppings: choices?.toppings.append(answer.item); form?.toppings[answer.item.id] = price
+        case .drinks: choices?.drinks.append(answer.item); form?.drinks.insert(answer.item.id)
         default: choices?.ingredients.append(answer.item); form?.ingredients.insert(answer.item.id)
         }
     }
 }
 
 enum Extra: String, Identifiable {
-    case heading, sizes, toppings, ingredients
+    case heading, sizes, toppings, ingredients, drinks
+    var hasPrice: Bool { self == .toppings || self == .drinks }
     var id: String { rawValue }
     var words: (title: String, prompt: String) {
-        switch self { case .heading: ("New heading", "Family deals"); case .sizes: ("New size", "Large"); case .toppings: ("New topping", "Extra cheese"); case .ingredients: ("New ingredient", "Onion") }
+        switch self { case .heading: ("New heading", "Family deals"); case .sizes: ("New size", "Large"); case .toppings: ("New topping", "Extra cheese"); case .ingredients: ("New ingredient", "Onion"); case .drinks: ("New drink", "Cola") }
     }
 }
 
 private struct AddExtraForm: View {
     @Environment(\.dismiss) private var dismiss
     let kind: Extra
-    let add: (Extra, String, String) async throws -> Void
+    let add: (Extra, String, String, String) async throws -> Void
     @State private var name = ""
     @State private var price = ""
+    @State private var volume = ""
     @State private var problem: String?
     @State private var isBusy = false
     var body: some View {
         VStack(spacing: 14) {
             ScreenTitle(kind.words.title)
             FormField(title: "Name", prompt: kind.words.prompt, text: $name)
-            if kind == .toppings { FormField(title: "Usual price", prompt: "50", prefix: "Rs.", text: $price.amount).keyboardType(.decimalPad) }
+            if kind == .drinks { FormField(title: "Volume", prompt: "500 ml", text: $volume) }
+            if kind.hasPrice { FormField(title: kind == .drinks ? "Price" : "Usual price", prompt: "50", prefix: "Rs.", text: $price.amount).keyboardType(.decimalPad) }
             FormProblem(text: problem)
             PrimaryButton(title: "Add", isBusy: isBusy) {
                 isBusy = true
-                Task { do { try await add(kind, name.trimmingCharacters(in: .whitespaces), price); dismiss() } catch { problem = error.localizedDescription }; isBusy = false }
+                Task { do { try await add(kind, name.trimmingCharacters(in: .whitespaces), price, volume.trimmingCharacters(in: .whitespaces)); dismiss() } catch { problem = error.localizedDescription }; isBusy = false }
             }
-            .disabled(isBusy || name.trimmingCharacters(in: .whitespaces).isEmpty || (kind == .toppings && Double(price) == nil))
+            .disabled(isBusy || name.trimmingCharacters(in: .whitespaces).isEmpty || (kind.hasPrice && Double(price) == nil))
         }
         .padding(20).frame(maxHeight: .infinity, alignment: .top).background(Theme.canvas)
     }

@@ -128,7 +128,7 @@ data class DishForm(
                 }
                 Picks("Drinks", "Drinks customers can add to this dish.") {
                     c.drinks.forEach { one -> ChipButton(one.title + one.price?.let { " · ${Show.money(it)}" }.orEmpty(), icon = Icons.Default.Check.takeIf { one.id in f.drinks }, soft = one.id !in f.drinks) { set(f.copy(drinks = f.drinks.toggle(one.id))) } }
-                    if (c.drinks.isEmpty()) Small("There are no drinks to pick yet. Add them on our website.")
+                    ChipButton("New", icon = Icons.Default.Add, soft = true) { adds = "drinks" }
                 }
                 CardColumn {
                     SwitchRow("Show on the menu", "A hidden dish stays saved.", f.isActive) { set(f.copy(isActive = it)) }
@@ -138,14 +138,14 @@ data class DishForm(
             }
         }
     }
-    adds?.let { kind -> AddExtra(kind, { adds = null }) { new, price ->
+    adds?.let { kind -> AddExtra(kind, { adds = null }) { new, price, volume ->
         // The new one is picked at once.
         when (kind) {
             "heading" -> { val one = app.api.post<ShopCategoryAnswer>("vendor/shop-categories", mapOf("name" to new, "is_active" to true)).category; choices.value?.let { choices.set(it.copy(vendorCategories = it.vendorCategories + one)) }; form = form?.copy(shopCategory = one.id) }
             else -> {
-                val one = app.api.post<ShopExtraAnswer>("vendor/extras/$kind", mapOf("name" to new, "is_active" to true) + if (kind == "toppings") mapOf("default_price" to price) else emptyMap()).item
-                choices.value?.let { choices.set(when (kind) { "sizes" -> it.copy(sizes = it.sizes + one); "toppings" -> it.copy(toppings = it.toppings + one); else -> it.copy(ingredients = it.ingredients + one) }) }
-                form = form?.let { when (kind) { "sizes" -> it.copy(sizes = it.sizes + (one.id to it.price)); "toppings" -> it.copy(toppings = it.toppings + (one.id to price)); else -> it.copy(ingredients = it.ingredients + one.id) } }
+                val one = app.api.post<ShopExtraAnswer>("vendor/extras/$kind", mapOf("name" to new, "is_active" to true) + when (kind) { "toppings" -> mapOf("default_price" to price); "drinks" -> mapOf("price" to price, "volume" to volume.ifEmpty { null }); else -> emptyMap() }).item
+                choices.value?.let { choices.set(when (kind) { "sizes" -> it.copy(sizes = it.sizes + one); "toppings" -> it.copy(toppings = it.toppings + one); "drinks" -> it.copy(drinks = it.drinks + one); else -> it.copy(ingredients = it.ingredients + one) }) }
+                form = form?.let { when (kind) { "sizes" -> it.copy(sizes = it.sizes + (one.id to it.price)); "toppings" -> it.copy(toppings = it.toppings + (one.id to price)); "drinks" -> it.copy(drinks = it.drinks + one.id); else -> it.copy(ingredients = it.ingredients + one.id) } }
             }
         }
         adds = null
@@ -179,17 +179,20 @@ fun String.amount() = replace(',', '.').filter { it.isDigit() || it == '.' }.let
     }
 }
 
-@Composable private fun AddExtra(kind: String, onClose: () -> Unit, onAdd: suspend (String, String) -> Unit) {
+@Composable private fun AddExtra(kind: String, onClose: () -> Unit, onAdd: suspend (String, String, String) -> Unit) {
     var name by remember { mutableStateOf("") }
     var price by remember { mutableStateOf("") }
+    var volume by remember { mutableStateOf("") }
+    val hasPrice = kind == "toppings" || kind == "drinks"
     val (work, run) = rememberWork()
-    AlertDialog(onClose, title = { Text(when (kind) { "heading" -> "New heading"; "sizes" -> "New size"; "toppings" -> "New topping"; else -> "New ingredient" }) }, text = {
+    AlertDialog(onClose, title = { Text(when (kind) { "heading" -> "New heading"; "sizes" -> "New size"; "toppings" -> "New topping"; "drinks" -> "New drink"; else -> "New ingredient" }) }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Field(name, { name = it }, "Name", prompt = when (kind) { "heading" -> "Family deals"; "sizes" -> "Large"; "toppings" -> "Extra cheese"; else -> "Onion" })
-            if (kind == "toppings") Field(price, { price = it.amount() }, "Usual price", type = KeyboardType.Decimal, prefix = "Rs.", prompt = "50")
+            Field(name, { name = it }, "Name", prompt = when (kind) { "heading" -> "Family deals"; "sizes" -> "Large"; "toppings" -> "Extra cheese"; "drinks" -> "Cola"; else -> "Onion" })
+            if (kind == "drinks") Field(volume, { volume = it.take(20) }, "Volume", prompt = "500 ml")
+            if (hasPrice) Field(price, { price = it.amount() }, if (kind == "drinks") "Price" else "Usual price", type = KeyboardType.Decimal, prefix = "Rs.", prompt = "50")
             Problem(work.problem)
         }
-    }, dismissButton = { TextButton(onClose) { Text("Close") } }, confirmButton = { TextButton({ run { onAdd(name.trim(), price) } }, enabled = !work.busy && name.isNotBlank() && (kind != "toppings" || price.toDoubleOrNull() != null)) { Text("Add") } })
+    }, dismissButton = { TextButton(onClose) { Text("Close") } }, confirmButton = { TextButton({ run { onAdd(name.trim(), price, volume.trim()) } }, enabled = !work.busy && name.isNotBlank() && (!hasPrice || price.toDoubleOrNull() != null)) { Text("Add") } })
 }
 
 @Composable fun SwitchRow(title: String, note: String?, on: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {

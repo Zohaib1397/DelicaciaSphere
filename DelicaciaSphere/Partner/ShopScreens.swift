@@ -348,6 +348,7 @@ struct MenuTab: View {
             PagedList(name: "menu/\(filter)/\(search)", empty: ("magnifyingglass", "No dishes here", "Try another word or list."), fetch: fetch) {
                 ScreenTitle("Your menu items")
                 PrimaryButton(title: "Add a dish", icon: "plus") { nav.push(.dishEdit(nil)) }
+                HStack(spacing: 8) { ChipButton(title: "Offers", icon: "tag.fill", isSoft: true) { nav.push(.offers) }; ChipButton(title: "Sizes and extras", icon: "slider.horizontal.3", isSoft: true) { nav.push(.extras) } }
                 FormField(title: "Search", prompt: "Search your dishes", icon: "magnifyingglass", text: $text).autocorrectionDisabled()
                 PillPicker(options: [("", "All"), ("active", "On menu"), ("hidden", "Hidden"), ("archived", "Archived")], selection: $filter)
             } row: { (product: ShopProduct, pages) in

@@ -297,7 +297,7 @@ private fun warnings(h: ShopHome, zone: String?) = buildList<Triple<String, Bool
     }
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, tabBarSpace + 40.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { ScreenTitle("Your menu items") }
-        item { PrimaryButton("Add a dish", icon = Icons.Default.Add) { go(DishEditRoute()) } }
+        item { PrimaryButton("Add a dish", icon = Icons.Default.Add) { go(DishEditRoute()) }; Spacer(Modifier.height(10.dp)); Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { ChipButton("Offers", icon = Icons.Default.LocalOffer, soft = true) { go(OffersRoute) }; ChipButton("Sizes and extras", icon = Icons.Default.Tune, soft = true) { go(ExtrasRoute) } } }
         item { Field(text, { text = it }, "Search", Icons.Default.Search, prompt = "Search your dishes") }
         item { PillPicker(listOf("" to "All", "active" to "On menu", "hidden" to "Hidden", "archived" to "Archived"), filter) { filter = it } }
         items(pages.items.orEmpty(), key = { it.id }) { p ->

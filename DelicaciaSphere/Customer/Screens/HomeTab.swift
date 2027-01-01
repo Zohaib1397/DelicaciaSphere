@@ -8,7 +8,6 @@ import SwiftUI
 struct HomeTab: View {
     @Environment(AppSession.self) private var session
     @Environment(Navigator.self) private var nav
-    @Environment(\.openURL) private var openURL
     @State private var home: HomeAnswer?
     @State private var showsPlaces = false
 
@@ -20,7 +19,7 @@ struct HomeTab: View {
                 if session.needsEmailVerification { VerifyEmailBanner() }
                 Loader(key: session.reloadKey, name: "home", value: $home, load: load) { home in
                     VStack(alignment: .leading, spacing: 22) {
-                        if !home.offers.isEmpty { offers(home.offers) }
+                        if !home.offers.isEmpty { BannerPager(banners: home.offers) }
                         categories(home.categories)
                         if !home.shops.isEmpty { shops(home.shops) }
                         if !home.dishes.isEmpty {
@@ -113,34 +112,6 @@ struct HomeTab: View {
             .scrollIndicators(.hidden).padding(.horizontal, -16)
         }
     }
-
-    private func offers(_ list: [Banner]) -> some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 12) {
-                ForEach(list) { offer in BannerView(banner: offer) { open(offer) }.containerRelativeFrame(.horizontal) { width, _ in min(list.count > 1 ? width - 24 : width, 520) } }
-            }
-            .scrollTargetLayout().padding(.vertical, 4)
-        }
-        .contentMargins(.horizontal, 16, for: .scrollContent).scrollTargetBehavior(.viewAligned)
-        .scrollIndicators(.hidden).padding(.horizontal, -16)
-    }
-
-    private func open(_ banner: Banner) {
-        guard let href = banner.href else { return }
-        if banner.isExternal == true {
-            if let url = URL(string: href), url.scheme == "https" { openURL(url) }
-            return
-        }
-        guard let parts = URLComponents(string: href) else { return }
-        let path = parts.path.split(separator: "/").map(String.init)
-        guard path.count == 2 else { return }
-        if path[0] == "shops" {
-            if let dish = parts.queryItems?.first(where: { $0.name == "dish" })?.value.flatMap(Int.init) { nav.push(.dish(shop: path[1], id: dish)) }
-            else { nav.push(.shop(path[1])) }
-        } else if path[0] == "categories", let id = Int(path[1]) {
-            nav.push(.category(home?.categories.first { $0.id == id } ?? MenuCategory(id: id, name: banner.title, imageUrl: nil)))
-        }
-    }
 }
 
 struct DishGrid: View {
@@ -181,34 +152,6 @@ struct OptionTile: View {
             if let subtitle { Text(subtitle).font(Theme.font(10.5, .medium)).foregroundStyle(Theme.success) }
         }
         .frame(width: 78).contentShape(.rect)
-    }
-}
-
-struct BannerView: View {
-    let banner: Banner
-    let action: () -> Void
-    var body: some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(banner.title).font(.custom("ButterChicken", size: 24, relativeTo: .title)).foregroundStyle(Theme.ink).lineLimit(2).minimumScaleFactor(0.8)
-                if let subtitle = banner.subtitle { Text(subtitle).font(Theme.font(.footnote)).foregroundStyle(Theme.muted).lineLimit(2) }
-                if banner.href != nil { Text("Order now").font(Theme.font(12.5, .medium)).foregroundStyle(.white).padding(.horizontal, 14).padding(.vertical, 7).background(.tint, in: .capsule) }
-            }
-            .multilineTextAlignment(.leading).padding(16).padding(.trailing, 128).frame(maxWidth: .infinity, minHeight: 146, alignment: .leading)
-            .background { Color.white.overlay { Image("doodle").resizable().scaledToFill() }.clipped() }
-            .overlay(alignment: .trailing) {
-                if banner.bannerImageUrl != nil { RemoteImage(url: banner.bannerImageUrl, width: 800, name: banner.title).frame(width: 128) }
-                else {
-                    HStack(alignment: .bottom, spacing: -14) {
-                        Image("meal_burger").resizable().scaledToFit().frame(width: 74).zIndex(1)
-                        Image("meal_fries").resizable().scaledToFit().frame(width: 66).padding(.bottom, 6)
-                    }
-                    .frame(width: 128).padding(.trailing, 6)
-                }
-            }
-            .clipShape(.rect(cornerRadius: 16)).cardBackground()
-        }
-        .buttonStyle(PressableStyle())
     }
 }
 

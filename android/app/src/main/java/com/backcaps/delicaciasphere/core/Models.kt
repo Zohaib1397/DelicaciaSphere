@@ -28,7 +28,12 @@ import kotlinx.serialization.Serializable
     val id: Int, val title: String, val imageUrl: String? = null, val price: String, val hasSizes: Boolean = false,
     val preparationTimeMins: Int? = null, val shop: Shop,
 ) { @Serializable data class Shop(val name: String, val slug: String) }
-@Serializable data class Banner(val id: Int, val title: String, val subtitle: String? = null, val bannerImageUrl: String? = null, val href: String? = null, val isExternal: Boolean = false)
+/** An offer or promotion in one of three styles: only a picture, a picture behind the words, or colors behind them. */
+@Serializable data class Banner(
+    val id: Int, val title: String, val subtitle: String? = null, val bannerImageUrl: String? = null, val href: String? = null, val isExternal: Boolean = false, val type: String = "offer", val style: String = "color",
+    val pictureFit: String = "fill", val colorFrom: String? = null, val colorTo: String? = null, val gradientAngle: Int = 135, val textColor: String = "light", val textAlign: String = "left",
+    val shadeStrength: String = "medium", val shadeColor: String? = null, val discountPercent: String? = null,
+)
 @Serializable data class HomeAnswer(val categories: List<MenuCategory>, val offers: List<Banner>, val shops: List<ShopCard>, val dishes: List<DishCard>, val favoriteIds: List<Int> = emptyList())
 @Serializable data class SearchResults(val shops: List<ShopCard>, val dishes: List<DishCard>, val favoriteIds: List<Int> = emptyList())
 
@@ -51,7 +56,7 @@ import kotlinx.serialization.Serializable
 @Serializable data class RatingSummary(val average: String? = null, val count: Int = 0, val stars: Map<String, Int> = emptyMap())
 @Serializable data class Review(val id: Int, val customerName: String, val rating: Int, val comment: String? = null, val reply: String? = null, val createdAt: String? = null)
 @Serializable data class MenuSection(val key: String, val title: String, val products: List<MenuProduct>)
-@Serializable data class ShopAnswer(val shop: ShopDetail, val sections: List<MenuSection>, val drinks: List<MenuDrink> = emptyList(), val rating: RatingSummary, val favoriteIds: List<Int> = emptyList()) {
+@Serializable data class ShopAnswer(val shop: ShopDetail, val sections: List<MenuSection>, val offers: List<Banner> = emptyList(), val drinks: List<MenuDrink> = emptyList(), val rating: RatingSummary, val favoriteIds: List<Int> = emptyList()) {
     fun dish(id: Int) = sections.firstNotNullOfOrNull { s -> s.products.find { it.id == id } }
 }
 @Serializable data class ReviewsAnswer(val data: List<Review>, val rating: RatingSummary, val meta: PageMeta)

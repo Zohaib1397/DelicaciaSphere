@@ -38,7 +38,7 @@ struct ProfileTab: View {
                     .multilineTextAlignment(.center).card()
                 }
                 group {
-                    if session.isPartner { if session.isShop { row("Shop profile", "storefront.fill", Color(hex: 0x4361EE), .shopProfile); row("Orders and delivery", "scooter", Theme.success, .shopDelivery); row("My drivers", "person.2.fill", Theme.teal, .ownDrivers); row("Payments", "banknote.fill", Theme.amber, .payments); row("Account", "wallet.bifold.fill", Theme.success, .shopAccount); row("Reviews", "star.fill", Theme.amber, .shopReviews) } else { row("Wallet", "wallet.bifold.fill", Theme.amber, .wallet) } }
+                    if session.isPartner { if session.isShop { row("Shop profile", "storefront.fill", Color(hex: 0x4361EE), .shopProfile); row("Orders and delivery", "scooter", Theme.success, .shopDelivery); row("Offers", "tag.fill", Theme.danger, .offers); row("Sizes and extras", "slider.horizontal.3", Color(hex: 0x6D4AFF), .extras); row("My drivers", "person.2.fill", Theme.teal, .ownDrivers); row("Payments", "banknote.fill", Theme.amber, .payments); row("Account", "wallet.bifold.fill", Theme.success, .shopAccount); row("Reviews", "star.fill", Theme.amber, .shopReviews) } else { row("Wallet", "wallet.bifold.fill", Theme.amber, .wallet) } }
                     else { row("My orders", "list.clipboard.fill", Theme.amber, .orders); if session.isSignedIn { row("Favorites", "heart.fill", Theme.danger, .favorites) } }
                     if session.isSignedIn { row("Notifications", "bell.fill", Color(hex: 0x6D4AFF), .notifications, badge: session.unread.notifications) }
                     row("Help", "questionmark.circle.fill", Theme.success, .help)
@@ -223,7 +223,21 @@ extension UIImage {
         let scale = min(1, most / long), new = CGSize(width: size.width * scale, height: size.height * scale)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
-        return UIGraphicsImageRenderer(size: new, format: format).jpegData(withCompressionQuality: 0.85) { _ in draw(in: CGRect(origin: .zero, size: new)) }
+        return UIGraphicsImageRenderer(size: new, format: format).jpegData(withCompressionQuality: 0.85) { page in
+            // A JPEG has no clear parts; without this they turn black.
+            UIColor.white.setFill()
+            page.fill(CGRect(origin: .zero, size: page.format.bounds.size))
+            draw(in: CGRect(origin: .zero, size: new))
+        }
+    }
+    /// Like the whole picture, but one with a clear background keeps it.
+    func clearPicture() -> Data? {
+        guard let alpha = cgImage?.alphaInfo, ![.none, .noneSkipFirst, .noneSkipLast].contains(alpha) else { return wideJPEG(most: 1600) }
+        let scale = min(1, 1200 / max(size.width, size.height, 1)), new = CGSize(width: size.width * scale, height: size.height * scale)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = false
+        return UIGraphicsImageRenderer(size: new, format: format).pngData { _ in draw(in: CGRect(origin: .zero, size: new)) }
     }
     /// The middle of the picture, small enough to send quickly.
     func squareJPEG(side: CGFloat) -> Data? {
@@ -232,7 +246,10 @@ extension UIImage {
         let scale = side / short
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
-        return UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).jpegData(withCompressionQuality: 0.85) { _ in
+        return UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).jpegData(withCompressionQuality: 0.85) { page in
+            // A JPEG has no clear parts; without this they turn black.
+            UIColor.white.setFill()
+            page.fill(CGRect(origin: .zero, size: page.format.bounds.size))
             draw(in: CGRect(x: (side - size.width * scale) / 2, y: (side - size.height * scale) / 2, width: size.width * scale, height: size.height * scale))
         }
     }

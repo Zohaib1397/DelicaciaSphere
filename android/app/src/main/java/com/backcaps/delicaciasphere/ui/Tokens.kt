@@ -35,6 +35,26 @@ fun accentOf(scheme: String?) = when (scheme) {
     else -> Color(0xFF4361EE)
 }
 
+/** The website's `bg-brand-gradient`, for banners without colors of their own. */
+fun brandGradient(scheme: String?) = when (scheme) {
+    "green" -> listOf(Color(0xFF0A7D4B), Color(0xFF0C6B64), Color(0xFF0E7490))
+    "orange" -> listOf(Color(0xFFC2410C), Color(0xFFB93416), Color(0xFFB8326A))
+    "purple" -> listOf(Color(0xFF7C3AED), Color(0xFF8420DA), Color(0xFFA821B8))
+    "berry" -> listOf(Color(0xFFBE185D), Color(0xFFB81F7A), Color(0xFF9D2EC4))
+    "graphite" -> listOf(Color(0xFF475569), Color(0xFF3F4F7A), Color(0xFF5B5A8C))
+    else -> listOf(Color(0xFF007AFF), Color(0xFF4361EE), Color(0xFF6D4AFF))
+}
+
+/** "#c2410c", as the server writes a color. */
+fun hexColor(text: String?): Color? = text?.takeIf { Regex("#[0-9a-fA-F]{6}").matches(it) }?.let { Color(0xFF000000 or it.drop(1).toLong(16)) }
+
+/** The website's ready-made gradients for banners. */
+class BannerPreset(val name: String, val from: String, val to: String, val text: String)
+val bannerPresets = listOf(
+    BannerPreset("Sunset", "#c2410c", "#9f1239", "light"), BannerPreset("Berry", "#be185d", "#6d28d9", "light"), BannerPreset("Ocean", "#0369a1", "#1e3a8a", "light"), BannerPreset("Forest", "#166534", "#134e4a", "light"),
+    BannerPreset("Night", "#1f2937", "#0f172a", "light"), BannerPreset("Mango", "#fde047", "#fb923c", "dark"), BannerPreset("Peach", "#ffedd5", "#fda4af", "dark"), BannerPreset("Mint", "#d1fae5", "#7dd3fc", "dark"),
+)
+
 val Poppins = FontFamily(Font(R.font.poppins_regular), Font(R.font.poppins_medium, FontWeight.Medium), Font(R.font.poppins_semibold, FontWeight.SemiBold))
 val Jakarta = FontFamily(Font(R.font.jakarta_bold, FontWeight.Bold))
 val butterChicken = FontFamily(Font(R.font.butter_chicken))

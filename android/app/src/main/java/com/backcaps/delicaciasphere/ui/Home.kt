@@ -46,18 +46,6 @@ import kotlinx.coroutines.*
     var places by remember { mutableStateOf(false) }
     val home = rememberLoaded(app.reloadKey, name = "home") { app.api.get<HomeAnswer>("home").also { app.favoriteIds += it.favoriteIds } }
 
-    fun open(banner: Banner) {
-        val href = banner.href ?: return
-        if (banner.isExternal) { if (href.startsWith("https://")) context.open(href); return }
-        val path = href.substringBefore('?').trim('/').split('/')
-        val dish = href.substringAfter("dish=", "").substringBefore('&').toIntOrNull()
-        when {
-            path.size != 2 -> Unit
-            path[0] == "shops" -> go(if (dish != null) DishRoute(path[1], dish) else ShopRoute(path[1]))
-            path[0] == "categories" -> path[1].toIntOrNull()?.let { id -> go(ShopsRoute(id, home.value?.categories?.find { it.id == id }?.name ?: banner.title)) }
-        }
-    }
-
     TabScreen {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.weight(1f).press { places = true }, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
@@ -77,7 +65,7 @@ import kotlinx.coroutines.*
         if (app.needsEmailVerification) VerifyEmail()
         home.Show { h ->
             Column(verticalArrangement = Arrangement.spacedBy(22.dp)) {
-                if (h.offers.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) { items(h.offers) { b -> BannerCard(b, Modifier.fillParentMaxWidth(if (h.offers.size > 1) 0.94f else 1f)) { open(b) } } }
+                if (h.offers.isNotEmpty()) BannerPager(h.offers)
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     SectionTitle("Browse by category")
                     Edge { LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -100,23 +88,6 @@ import kotlinx.coroutines.*
     }
     if (places) PlacePicker { places = false }
 }
-
-@Composable private fun BannerCard(banner: Banner, modifier: Modifier, onClick: () -> Unit) =
-    Box(modifier.press(onClick = onClick).card()) {
-        Box(Modifier.fillMaxWidth().heightIn(min = 146.dp)) {
-            Image(painterResource(R.drawable.doodle), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
-            if (banner.bannerImageUrl != null) RemoteImage(banner.bannerImageUrl, Modifier.align(Alignment.CenterEnd).size(128.dp, 146.dp), 800, banner.title)
-            else Row(Modifier.align(Alignment.CenterEnd).padding(end = 10.dp), Arrangement.spacedBy((-14).dp), Alignment.Bottom) {
-                Image(painterResource(R.drawable.meal_burger), null, Modifier.size(74.dp).zIndex(1f))
-                Image(painterResource(R.drawable.meal_fries), null, Modifier.padding(bottom = 6.dp).size(66.dp))
-            }
-            Column(Modifier.align(Alignment.CenterStart).padding(16.dp).padding(end = 130.dp), Arrangement.spacedBy(6.dp)) {
-                Text(banner.title, fontFamily = butterChicken, fontSize = 26.sp, lineHeight = 31.sp, maxLines = 2)
-                banner.subtitle?.let { Small(it, lines = 2) }
-                if (banner.href != null) Text("Order now", Modifier.background(accent, CircleShape).padding(14.dp, 6.dp), Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
-            }
-        }
-    }
 
 @Composable fun VerifyEmail() {
     val app = LocalApp.current

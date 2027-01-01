@@ -91,7 +91,7 @@ class Api(private val baseUrl: String = BuildConfig.API_URL) {
             }
             val content = if (pictures.isNotEmpty()) MultipartBody.Builder().setType(MultipartBody.FORM).apply {
                     body.toFields().forEach { (name, value) -> addFormDataPart(name, value) }
-                    pictures.forEach { (name, file) -> if (file.isPdf) addFormDataPart(name, "$name.pdf", file.toRequestBody("application/pdf".toMediaType())) else addFormDataPart(name, "$name.jpg", file.toRequestBody("image/jpeg".toMediaType())) }
+                    pictures.forEach { (name, file) -> val (ending, type) = when { file.isPdf -> "pdf" to "application/pdf"; file.isPng -> "png" to "image/png"; else -> "jpg" to "image/jpeg" }; addFormDataPart(name, "$name.$ending", file.toRequestBody(type.toMediaType())) }
                 }.build()
                 else if (body.isEmpty()) null else body.toJson().toString().toRequestBody("application/json".toMediaType())
             method(method, content ?: if (method == "POST" || method == "PUT") ByteArray(0).toRequestBody() else null)
@@ -108,6 +108,7 @@ class Api(private val baseUrl: String = BuildConfig.API_URL) {
     }
 }
 
+val ByteArray.isPng get() = size > 4 && this[0] == 0x89.toByte() && String(this, 1, 3, Charsets.US_ASCII) == "PNG"
 val ByteArray.isPdf get() = size > 4 && String(this, 0, 4, Charsets.US_ASCII) == "%PDF"
 
 /** The fields of a form as PHP reads them: `sizes[0][id]`, 1 and 0 for yes and no, and empty for nothing. */

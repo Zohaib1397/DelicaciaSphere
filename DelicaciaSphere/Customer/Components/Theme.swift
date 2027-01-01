@@ -33,6 +33,29 @@ enum Theme {
         }
     }
 
+    /// The website's `bg-brand-gradient`, for banners without colors of their own.
+    static func brandGradient(_ scheme: String?) -> [Color] {
+        let stops: [UInt32] = switch scheme {
+        case "green": [0x0A7D4B, 0x0C6B64, 0x0E7490]
+        case "orange": [0xC2410C, 0xB93416, 0xB8326A]
+        case "purple": [0x7C3AED, 0x8420DA, 0xA821B8]
+        case "berry": [0xBE185D, 0xB81F7A, 0x9D2EC4]
+        case "graphite": [0x475569, 0x3F4F7A, 0x5B5A8C]
+        default: [0x007AFF, 0x4361EE, 0x6D4AFF]
+        }
+        return stops.map { Color(hex: UInt32($0)) }
+    }
+    /// "#c2410c", as the server writes a color.
+    static func color(_ text: String?) -> Color? {
+        guard let text, text.count == 7, text.hasPrefix("#"), let value = UInt32(text.dropFirst(), radix: 16) else { return nil }
+        return Color(hex: UInt32(value))
+    }
+    /// The website's ready-made gradients for banners.
+    static let bannerPresets: [(name: String, from: String, to: String, text: String)] = [
+        ("Sunset", "#c2410c", "#9f1239", "light"), ("Berry", "#be185d", "#6d28d9", "light"), ("Ocean", "#0369a1", "#1e3a8a", "light"), ("Forest", "#166534", "#134e4a", "light"),
+        ("Night", "#1f2937", "#0f172a", "light"), ("Mango", "#fde047", "#fb923c", "dark"), ("Peach", "#ffedd5", "#fda4af", "dark"), ("Mint", "#d1fae5", "#7dd3fc", "dark"),
+    ]
+
     static func font(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
         .custom(name(weight), size: size, relativeTo: size >= 24 ? .title : size >= 16 ? .headline : size >= 13 ? .subheadline : .caption)
     }

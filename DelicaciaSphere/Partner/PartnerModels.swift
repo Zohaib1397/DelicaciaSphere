@@ -97,9 +97,13 @@ struct ShopProductAnswer: Codable { let product: ShopProduct }
 struct ShopExtra: Codable, Identifiable {
     let id: Int
     let name: String
-    let defaultPrice: String?
-    let price: String?
-    let volume: String?
+    var isGlobal: Bool?
+    var isActive: Bool?
+    var imageUrl: String?
+    var defaultPrice: String?
+    var price: String?
+    var volume: String?
+    var drinkType: String?
     var title: String { [name, volume].compactMap { $0 }.joined(separator: " ") }
 }
 /// What a dish can be made of. Only what is switched on.
@@ -109,10 +113,63 @@ struct ProductChoices: Codable {
     var sizes: [ShopExtra]
     var ingredients: [ShopExtra]
     var toppings: [ShopExtra]
-    let drinks: [ShopExtra]
+    var drinks: [ShopExtra]
 }
 struct ShopCategoryAnswer: Codable { let category: NamedChoice }
 struct ShopExtraAnswer: Codable { let item: ShopExtra }
+
+/// A banner of the shop, as its form needs it. Times are the platform's own clock, "2027-01-05T18:00".
+struct ShopOffer: Codable, Identifiable, Hashable {
+    var id = 0
+    var type = "offer"
+    var title = ""
+    var subtitle: String?
+    var style = "color"
+    var pictureFit = "fill"
+    var colorFrom: String?
+    var colorTo: String?
+    var gradientAngle = 135
+    var textColor = "light"
+    var textAlign = "left"
+    var shadeStrength = "medium"
+    var shadeColor: String?
+    var imageUrl: String?
+    var discountPercent: String?
+    var targetType: String?
+    var targetId: Int?
+    var targetUrl: String?
+    var sortOrder = 0
+    var validFrom: String?
+    var validTo: String?
+    var hasEnded = false
+    var isActive = true
+
+    var banner: Banner {
+        Banner(id: id, title: title, subtitle: subtitle, bannerImageUrl: imageUrl, discountPercent: discountPercent, href: "#", isExternal: targetType == "url", type: type, style: style, pictureFit: pictureFit, colorFrom: colorFrom, colorTo: colorTo,
+               gradientAngle: gradientAngle, textColor: textColor, textAlign: textAlign, shadeStrength: shadeStrength, shadeColor: shadeColor)
+    }
+    func problem(hasPicture: Bool) -> String? {
+        if title.trimmingCharacters(in: .whitespaces).isEmpty { return style == "picture" ? "Enter a name for this banner." : "Enter a title." }
+        if style != "color", !hasPicture { return "Choose a picture for this banner." }
+        if style == "color", colorFrom != nil, Theme.color(colorFrom) == nil || (colorTo != nil && Theme.color(colorTo) == nil) { return "Write a color like #c2410c." }
+        if style == "background", shadeColor != nil, Theme.color(shadeColor) == nil { return "Write a color like #c2410c." }
+        if type == "offer", let percent = discountPercent, !percent.isEmpty, !(1...100).contains(Double(percent) ?? 0) { return "Enter a discount from 1 to 100 percent." }
+        if targetType == "product" || targetType == "category", targetId == nil { return "Choose what the banner points at." }
+        if targetType == "url", targetUrl?.hasPrefix("https://") != true { return "Enter a web page address that starts with https://." }
+        if let validFrom, let validTo, validTo < validFrom { return "The end must come after the start." }
+        return nil
+    }
+    func body(removesPicture: Bool) -> [String: Any] {
+        let isColor = style == "color", pointsAt = targetType == "product" || targetType == "category"
+        let words = { (text: String?) -> Any in let t = (text ?? "").trimmingCharacters(in: .whitespaces); return t.isEmpty ? NSNull() : t }
+        return ["type": type, "title": title.trimmingCharacters(in: .whitespaces), "subtitle": words(subtitle), "style": style, "picture_fit": pictureFit, "color_from": words(isColor ? colorFrom : nil), "color_to": words(isColor ? colorTo : nil), "gradient_angle": gradientAngle,
+                "text_color": textColor, "text_align": textAlign, "shade_strength": shadeStrength, "shade_color": words(style == "background" ? shadeColor : nil), "discount_percent": words(type == "offer" ? discountPercent : nil),
+                "target_type": words(targetType), "target_id": pointsAt ? targetId ?? NSNull() : NSNull(), "target_url": words(targetType == "url" ? targetUrl : nil), "valid_from": words(validFrom), "valid_to": words(validTo),
+                "sort_order": sortOrder, "is_active": isActive, "remove_image": removesPicture] as [String: Any]
+    }
+}
+struct ShopOfferAnswer: Codable { let offer: ShopOffer }
+struct OfferTargets: Codable { let products: [NamedChoice]; let categories: [NamedChoice] }
 
 struct ShopSettings: Codable {
     struct Day: Codable, Hashable { let day: String; var isOpen: Bool; var opens: String; var closes: String }

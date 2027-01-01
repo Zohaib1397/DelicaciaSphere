@@ -40,7 +40,9 @@ def job(status, label, number='DS-10482', missing=None):
             'created_at': ago(30), 'delivered_at': ago(5) if status == 'delivered' else None, 'missing_balance': missing}
 
 
-extra = lambda n, name, **more: {'id': n, 'name': name, 'is_global': True, **more}
+extra = lambda n, name, **more: {'id': n, 'name': name, 'is_global': True, 'is_active': True, 'image_url': None, **more}
+offer = {'id': 1, 'type': 'offer', 'title': 'Hot & Crispy Offer', 'subtitle': 'Get up to 20% off', 'style': 'color', 'picture_fit': 'fill', 'color_from': None, 'color_to': None, 'gradient_angle': 135, 'text_color': 'light', 'text_align': 'left', 'shade_strength': 'medium', 'shade_color': None,
+         'image_url': None, 'discount_percent': '20.00', 'target_type': 'product', 'target_id': 17, 'target_url': None, 'sort_order': 0, 'valid_from': '2027-01-01T09:00', 'valid_to': '2027-01-07T23:59', 'has_ended': False, 'is_active': True}
 settings = {
     'shop': {'shop_name': 'Biryani Darbar', 'slug': 'biryani-darbar-8', 'logo_url': None, 'cover_url': None, 'phone_number': '051 2345678', 'address': 'Shop 4, F-10 Markaz, Islamabad', 'latitude': '33.6900', 'longitude': '73.0100',
              'opening_hours': [{'day': d, 'is_open': d != 'monday', 'opens': '11:00', 'closes': '01:00' if d in ('friday', 'saturday') else '23:30'} for d in ('monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday')]},
@@ -89,6 +91,11 @@ shop = {
     'GET vendor/wallet': {'standing': {'balance': '-1450.00', 'owes': '1450.00', 'limit': '10000.00', 'is_near_limit': False, 'is_over_limit': False}, 'takes_commission': True, 'commission_percent': 10, 'delivery_share_percent': 0, 'data': entries, **page},
     'GET vendor/statements': {'is_on': True, 'data': [statement, {**statement, 'id': 4, 'from': '2026-12-15', 'date': '2026-12-21', 'due_at': None, 'closing_balance': '620.00', 'remaining': '0.00', 'status': 'settled', 'status_label': 'Settled'}], **page},
     'GET vendor/statements/*': {'statement': statement, 'lines': [{'label': 'Commission on 24 orders', 'amount': '-3031.00'}, {'label': 'Cash a platform driver took', 'amount': '1881.00'}], 'data': entries, **page},
+    'GET vendor/offers': {'data': [offer, {**offer, 'id': 2, 'type': 'promotion', 'title': 'Family deals are here', 'subtitle': 'Big plates for the whole table', 'discount_percent': None, 'color_from': '#fde047', 'color_to': '#fb923c', 'text_color': 'dark', 'text_align': 'right', 'valid_from': None, 'valid_to': None, 'is_active': False}], **page},
+    'GET vendor/offer-targets': {'products': [{'id': 17, 'name': 'Beef Biryani'}, {'id': 18, 'name': 'Chicken Karahi'}, {'id': 19, 'name': 'Seekh Kebab'}], 'categories': [{'id': 1, 'name': 'Biryani & Rice'}, {'id': 2, 'name': 'BBQ'}]},
+    'POST vendor/offers': {'offer': offer}, 'POST vendor/offers/*': {'offer': offer}, 'DELETE vendor/offers/*': {},
+    'GET vendor/extras/sizes': {'data': [extra(1, 'Half', is_global=False), extra(2, 'Full')], **page}, 'GET vendor/extras/ingredients': {'data': [extra(8, 'Onion')], **page}, 'GET vendor/extras/toppings': {'data': [extra(5, 'Raita', default_price='50.00')], **page},
+    'GET vendor/extras/drinks': {'data': [extra(3, 'Cola', price='110.00', volume='345 ml', drink_type='Soft drink', is_global=False), extra(4, 'Water', price='80.00', volume='1.5 L', is_global=False, is_active=False)], **page}, 'POST vendor/extras/*': {'item': extra(30, 'New one', is_global=False)},
     'GET vendor/shop': settings, 'POST vendor/shop': settings, 'PUT vendor/shop/*': settings,
     'POST vendor/products': {'product': product(20, 'New dish', 'BBQ', '500.00')}, 'POST vendor/products/*': {'product': product(17, 'Beef Biryani', 'Biryani & Rice', '350.00')}, 'DELETE vendor/products/*': {'product': product(17, 'Beef Biryani', 'Biryani & Rice', '350.00')},
     'PUT vendor/products/*': {'product': product(19, 'Seekh Kebab', 'BBQ', '420.00')},

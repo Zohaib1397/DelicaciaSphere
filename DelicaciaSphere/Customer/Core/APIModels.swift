@@ -66,14 +66,25 @@ struct DishCard: Codable, Identifiable, Hashable {
     let shop: Shop
 }
 
+/// An offer or promotion in one of three styles: only a picture, a picture behind the words, or colors behind them.
 struct Banner: Codable, Identifiable, Hashable {
     let id: Int
-    let title: String
-    let subtitle: String?
-    let bannerImageUrl: String?
-    let discountPercent: String?
-    let href: String?
-    let isExternal: Bool?
+    var title: String
+    var subtitle: String?
+    var bannerImageUrl: String?
+    var discountPercent: String?
+    var href: String?
+    var isExternal: Bool?
+    var type: String?
+    var style: String?
+    var pictureFit: String?
+    var colorFrom: String?
+    var colorTo: String?
+    var gradientAngle: Int?
+    var textColor: String?
+    var textAlign: String?
+    var shadeStrength: String?
+    var shadeColor: String?
 }
 
 struct HomeAnswer: Codable {

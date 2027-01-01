@@ -105,6 +105,9 @@ enum Route: Hashable {
     case shopProfile
     case shopDelivery
     case ownDrivers
+    case offers
+    case offerEdit(Int?)
+    case extras
     case payments
     case shopAccount
     case statements
@@ -204,6 +207,9 @@ struct MainTabs: View {
         case .shopProfile: ShopProfileScreen()
         case .shopDelivery: ShopDeliveryScreen()
         case .ownDrivers: OwnDriversScreen()
+        case .offers: OffersScreen()
+        case .offerEdit(let id): OfferEditScreen(id: id)
+        case .extras: ExtrasScreen()
         case .payments: PaymentsScreen()
         case .shopAccount: ShopAccountScreen()
         case .statements: StatementsScreen()

@@ -19,6 +19,7 @@ struct ShopScreen: View {
                 Loader(key: session.reloadKey, name: "shop/\(slug)", value: $answer, load: load) { answer in
                     LazyVStack(alignment: .leading, spacing: 12, pinnedViews: .sectionHeaders) {
                         cover(answer.shop)
+                        if !answer.offers.isEmpty { BannerPager(banners: answer.offers) }
                         info(answer)
                         Section {
                             ForEach(answer.sections) { section in

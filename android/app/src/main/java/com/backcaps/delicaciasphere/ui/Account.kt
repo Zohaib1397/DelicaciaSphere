@@ -142,7 +142,13 @@ suspend fun receiptFile(context: Context, uri: Uri): ByteArray {
 /** The whole picture, at most this many pixels on its long side. */
 suspend fun wideJpeg(context: Context, uri: Uri) = jpeg(context, uri, 1600) { it }
 
-private suspend fun jpeg(context: Context, uri: Uri, most: Int, cut: (Bitmap) -> Bitmap): ByteArray = withContext(Dispatchers.IO) {
+/** Like the whole picture, but one with a clear background keeps it. */
+suspend fun clearPicture(context: Context, uri: Uri) = jpeg(context, uri, 1200, keepsClear = true) { it }
+
+/** A JPEG has no clear parts; without this they turn black. */
+private fun onWhite(p: Bitmap) = if (!p.hasAlpha()) p else Bitmap.createBitmap(p.width, p.height, Bitmap.Config.ARGB_8888).also { new -> android.graphics.Canvas(new).apply { drawColor(android.graphics.Color.WHITE); drawBitmap(p, 0f, 0f, null) } }
+
+private suspend fun jpeg(context: Context, uri: Uri, most: Int, keepsClear: Boolean = false, cut: (Bitmap) -> Bitmap): ByteArray = withContext(Dispatchers.IO) {
     try {
         val picture = if (Build.VERSION.SDK_INT >= 28) ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
@@ -151,7 +157,7 @@ private suspend fun jpeg(context: Context, uri: Uri, most: Int, cut: (Bitmap) ->
         val part = cut(picture)
         val scale = most / maxOf(part.width, part.height).toFloat()
         val small = if (scale < 1) Bitmap.createScaledBitmap(part, (part.width * scale).toInt().coerceAtLeast(1), (part.height * scale).toInt().coerceAtLeast(1), true) else part
-        ByteArrayOutputStream().also { small.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
+        ByteArrayOutputStream().also { if (keepsClear && small.hasAlpha()) small.compress(Bitmap.CompressFormat.PNG, 100, it) else onWhite(small).compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
     } catch (e: Exception) { throw ApiException(0, "This picture could not be opened. Choose another one.").apply { initCause(e) } }
 }
 

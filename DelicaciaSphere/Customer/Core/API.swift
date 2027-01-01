@@ -20,6 +20,7 @@ struct APIError: LocalizedError {
 }
 
 extension Data {
+    var isPNG: Bool { starts(with: [0x89, 0x50, 0x4E, 0x47]) }
     var isPDF: Bool { starts(with: Data("%PDF".utf8)) }
 }
 
@@ -67,7 +68,7 @@ final class API {
         var form = Data()
         for (name, value) in Self.fields(body) { form.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(value)\r\n".utf8)) }
         for (name, jpeg) in pictures {
-            form.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"; filename=\"\(name).\(jpeg.isPDF ? "pdf" : "jpg")\"\r\nContent-Type: \(jpeg.isPDF ? "application/pdf" : "image/jpeg")\r\n\r\n".utf8))
+            form.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"; filename=\"\(name).\(jpeg.isPDF ? "pdf" : jpeg.isPNG ? "png" : "jpg")\"\r\nContent-Type: \(jpeg.isPDF ? "application/pdf" : jpeg.isPNG ? "image/png" : "image/jpeg")\r\n\r\n".utf8))
             form.append(jpeg)
             form.append(Data("\r\n".utf8))
         }

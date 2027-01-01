@@ -40,6 +40,9 @@ import kotlinx.serialization.Serializable
 @Serializable object ShopProfileRoute
 @Serializable object ShopDeliveryRoute
 @Serializable object OwnDriversRoute
+@Serializable object OffersRoute
+@Serializable data class OfferEditRoute(val id: Int? = null)
+@Serializable object ExtrasRoute
 @Serializable object PaymentsRoute
 @Serializable object ShopAccountRoute
 @Serializable object StatementsRoute
@@ -87,6 +90,9 @@ private val driverTabs = listOf(
                 composable<ShopProfileRoute> { ShopProfileScreen() }
                 composable<ShopDeliveryRoute> { ShopDeliveryScreen() }
                 composable<OwnDriversRoute> { OwnDriversScreen() }
+                composable<OffersRoute> { OffersScreen() }
+                composable<OfferEditRoute> { OfferEditScreen(it.toRoute<OfferEditRoute>().id) }
+                composable<ExtrasRoute> { ExtrasScreen() }
                 composable<PaymentsRoute> { PaymentsScreen() }
                 composable<ShopAccountRoute> { ShopAccountScreen() }
                 composable<StatementsRoute> { StatementsScreen() }
@@ -123,7 +129,7 @@ private val driverTabs = listOf(
         }
         Group {
             Entry("Personal info", Icons.Default.Person, Teal) { go(PersonalInfoRoute) }
-            if (isShop) { Entry("Shop profile", Icons.Default.Storefront, accent) { go(ShopProfileRoute) }; Entry("Orders and delivery", Icons.Default.DeliveryDining, Green) { go(ShopDeliveryRoute) }; Entry("My drivers", Icons.Default.Groups, Teal) { go(OwnDriversRoute) }; Entry("Payments", Icons.Default.Payments, Orange) { go(PaymentsRoute) }; Entry("Account", Icons.Default.AccountBalanceWallet, Green) { go(ShopAccountRoute) } }
+            if (isShop) { Entry("Shop profile", Icons.Default.Storefront, accent) { go(ShopProfileRoute) }; Entry("Orders and delivery", Icons.Default.DeliveryDining, Green) { go(ShopDeliveryRoute) }; Entry("Offers", Icons.Default.LocalOffer, Red) { go(OffersRoute) }; Entry("Sizes and extras", Icons.Default.Tune, Color(0xFF6D4AFF)) { go(ExtrasRoute) }; Entry("My drivers", Icons.Default.Groups, Teal) { go(OwnDriversRoute) }; Entry("Payments", Icons.Default.Payments, Orange) { go(PaymentsRoute) }; Entry("Account", Icons.Default.AccountBalanceWallet, Green) { go(ShopAccountRoute) } }
             if (isShop) Entry("Reviews", Icons.Default.Star, Orange) { go(ShopReviewsRoute) } else Entry("Wallet", Icons.Default.AccountBalanceWallet, Orange) { go(WalletRoute) }
             Entry("Notifications", Icons.Default.Notifications, Color(0xFF6D4AFF), app.unread.notifications) { go(NotificationsRoute) }
             Entry("Help", Icons.AutoMirrored.Filled.Help, Green) { go(HelpRoute) }

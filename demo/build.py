@@ -26,7 +26,9 @@ for i, shop in enumerate(home['shops']):
     shop.update(distance_km=near.get(shop['id'], round(2.1 + i * 0.7, 1)), rating=[None, '4.7', '4.4', '4.9', '4.1'][i % 5], review_count=[0, 212, 58, 140, 9][i % 5])
 home['shops'][3].update(is_open=False)
 home['shops'][4].update(is_too_far=True)
-home['offers'] = [{'id': 1, 'type': 'shop', 'title': 'Hot & Crispy Offer', 'subtitle': 'Up to 20% off your first order', 'banner_image_url': None, 'discount_percent': '20.00', 'href': '/shops/slice-street-pizza-9', 'is_external': False, 'dish_id': None}]
+home['offers'] = [{'id': 1, 'type': 'shop', 'title': 'Hot & Crispy Offer', 'subtitle': 'Up to 20% off your first order', 'banner_image_url': None, 'discount_percent': '20.00', 'href': '/shops/slice-street-pizza-9', 'is_external': False, 'dish_id': None,
+                   'style': 'color', 'picture_fit': 'fill', 'color_from': None, 'color_to': None, 'gradient_angle': 135, 'text_color': 'light', 'text_align': 'left', 'shade_strength': 'medium', 'shade_color': None}]
+home['offers'].append({**home['offers'][0], 'id': 2, 'type': 'promotion', 'title': 'Family deals are here', 'subtitle': 'Big plates for the whole table', 'discount_percent': None, 'color_from': '#fde047', 'color_to': '#fb923c', 'text_color': 'dark', 'text_align': 'right'})
 home['favorite_ids'] = [home['dishes'][1]['id']]
 home['dishes'] = home['dishes'][:10]
 reviews = [
