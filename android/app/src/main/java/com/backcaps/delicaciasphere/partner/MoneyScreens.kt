@@ -6,7 +6,14 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.pdf.PdfRenderer
+import android.os.Bundle
+import android.os.CancellationSignal
 import android.os.ParcelFileDescriptor
+import android.print.PageRange
+import android.print.PrintAttributes
+import android.print.PrintDocumentAdapter
+import android.print.PrintDocumentInfo
+import android.print.PrintManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -183,7 +190,7 @@ private fun plain(money: String) = money.removePrefix("-")
             pageEnd(pages)
         }
     }
-    receipt?.let { ReceiptView(it.id) { receipt = null } }
+    receipt?.let { ReceiptView("vendor/payments/${it.id}/receipt", "Your receipt") { receipt = null } }
 }
 
 @Composable private fun DuesCard(a: ShopPayments, zone: String?, onStatement: (Int) -> Unit) = CardColumn {
@@ -251,16 +258,30 @@ private fun plain(money: String) = money.removePrefix("-")
     }
 }
 
-@Composable private fun ReceiptView(id: Int, onClose: () -> Unit) {
+/** A private picture or PDF. With a [printName] it can be printed or saved from the phone's print window. */
+@Composable fun ReceiptView(path: String, title: String, printName: String? = null, onClose: () -> Unit) {
     val app = LocalApp.current
     val context = LocalContext.current
-    val loaded = rememberLoaded(id) { app.api.file("vendor/payments/$id/receipt").let { f -> if (f.isPdf) pdfPages(context, f) else listOfNotNull(BitmapFactory.decodeByteArray(f, 0, f.size)) } }
+    var file by remember { mutableStateOf<ByteArray?>(null) }
+    val loaded = rememberLoaded(path) { app.api.file(path).let { f -> file = f; if (f.isPdf) pdfPages(context, f) else listOfNotNull(BitmapFactory.decodeByteArray(f, 0, f.size)) } }
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Column(Modifier.sheet()) {
-            PageHeader("Your receipt", null, onClose, close = true)
+            PageHeader(title, null, onClose, close = true)
             Column(Modifier.weight(1f).scrollable().padding(16.dp), Arrangement.spacedBy(12.dp)) { loaded.Show { pages -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { pages.forEach { Image(it.asImageBitmap(), null, Modifier.fillMaxWidth().background(Color.White), contentScale = ContentScale.FillWidth) }; if (pages.isEmpty()) Problem("This file could not be opened.") } } }
+            file?.takeIf { it.isPdf && printName != null }?.let { pdf -> Box(Modifier.padding(16.dp, 12.dp)) { PrimaryButton("Print or save", icon = Icons.Default.Print) { print(context, printName!!, pdf) } } }
         }
     }
+}
+
+private fun print(context: Context, name: String, pdf: ByteArray) {
+    context.getSystemService(PrintManager::class.java).print(name, object : PrintDocumentAdapter() {
+        override fun onLayout(old: PrintAttributes?, new: PrintAttributes?, cancel: CancellationSignal?, done: LayoutResultCallback, extras: Bundle?) {
+            if (cancel?.isCanceled == true) done.onLayoutCancelled() else done.onLayoutFinished(PrintDocumentInfo.Builder("$name.pdf").setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT).build(), old != new)
+        }
+        override fun onWrite(pages: Array<out PageRange>?, to: ParcelFileDescriptor, cancel: CancellationSignal?, done: WriteResultCallback) {
+            try { java.io.FileOutputStream(to.fileDescriptor).use { it.write(pdf) }; done.onWriteFinished(arrayOf(PageRange.ALL_PAGES)) } catch (e: java.io.IOException) { done.onWriteFailed(e.message) }
+        }
+    }, null)
 }
 
 private suspend fun pdfPages(context: Context, pdf: ByteArray): List<Bitmap> = withContext(Dispatchers.IO) {

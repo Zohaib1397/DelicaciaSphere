@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>BackCAPS.DelicaciaSphere.alerts</string>
+	</array>
+	<key>FirebaseAppDelegateProxyEnabled</key>
+	<false/>
+	<key>FirebaseMessagingAutoInitEnabled</key>
+	<false/>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>fetch</string>
+		<string>location</string>
+	</array>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>To choose your profile picture.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>To show the customer where you are while you bring their order, and to put your shop on the map.</string>
+	<key>UIAppFonts</key>
+	<array>
+		<string>FuturaClassicBold.otf</string>
+		<string>FuturaClassicLight.otf</string>
+		<string>FuturaClassicNormal.otf</string>
+		<string>ButterChicken.otf</string>
+		<string>Poppins-Regular.ttf</string>
+		<string>Poppins-Medium.ttf</string>
+		<string>Poppins-SemiBold.ttf</string>
+		<string>PlusJakartaSans-Bold.ttf</string>
+	</array>
+</dict>
+</plist>

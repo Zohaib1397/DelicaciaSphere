@@ -65,7 +65,7 @@ class Api(private val baseUrl: String = BuildConfig.API_URL) {
         try {
             val response = http.newCall(request).await()
             return withContext(Dispatchers.IO) { response.use { if (it.isSuccessful) it.body?.bytes() else null } } ?: throw ApiException(response.code, "This file could not be opened.")
-        } catch (e: IOException) { throw ApiException(0, "No connection. Check your internet and try again.") }
+        } catch (e: IOException) { throw ApiException(0, "No connection. Check your internet and try again.").apply { initCause(e) } }
     }
     /** For answers without content (204) or that nobody reads. */
     suspend fun call(method: String, path: String, body: Map<String, Any?> = emptyMap()) { send(method, path, body = body) }
@@ -100,7 +100,7 @@ class Api(private val baseUrl: String = BuildConfig.API_URL) {
         val (status, text) = try {
             val response = http.newCall(request).await()
             withContext(Dispatchers.IO) { response.use { it.code to it.body?.string().orEmpty() } }
-        } catch (e: IOException) { throw ApiException(0, "No connection. Check your internet and try again.") }
+        } catch (e: IOException) { throw ApiException(0, "No connection. Check your internet and try again.").apply { initCause(e) } }
         if (status in 200..299) return text
         val problem = runCatching { Json { ignoreUnknownKeys = true }.decodeFromString<Problem>(text) }.getOrNull()
         if (status == 401 && sentToken != null && sentToken == token) onSignedOut()

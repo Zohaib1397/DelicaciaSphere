@@ -228,6 +228,7 @@ struct ShopOrderScreen: View {
     @State private var isBusy = false
     @State private var rejects = false
     @State private var assigns = false
+    @State private var receipt = false
     @State private var finishes: String?
 
     var body: some View {
@@ -238,6 +239,7 @@ struct ShopOrderScreen: View {
         .page("Order", number) { if let status = answer?.order.status { StatusTag(status: status) } }
         .bottomBar { if let answer, !answer.actions.isEmpty { steps(answer) } }
         .modifier(KeepFresh(channel: "private-order.\(number)", isOn: answer?.actions.isEmpty == false, reload: reload))
+        .sheet(isPresented: $receipt) { NavigationStack { ReceiptView(path: "vendor/orders/\(number)/receipt", title: "Receipt \(number)", printName: "receipt-\(number)") } }
         .sheet(isPresented: $rejects) { RejectForm(number: number, done: reload).presentationDetents([.medium]) }
         .alert("Has the customer paid \(Show.money(answer?.order.totalPrice ?? "0"))?", isPresented: Binding(get: { finishes != nil }, set: { if !$0 { finishes = nil } }), presenting: finishes) { name in
             Button("Yes, paid") { step(name) }
@@ -300,6 +302,7 @@ struct ShopOrderScreen: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading).card()
+            SoftButton(title: "Receipt", icon: "doc.text") { receipt = true }
             ForEach(answer.chats) { chat in SoftButton(title: "Chat with \(chat.title)", icon: "bubble.left.and.bubble.right") { nav.push(.chat(id: chat.id, title: chat.title)) } }
             VStack(alignment: .leading, spacing: 10) {
                 Heading("Customer pays")

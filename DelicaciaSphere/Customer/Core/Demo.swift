@@ -7,7 +7,7 @@
 //
 
 #if DEBUG
-import Foundation
+import UIKit
 
 enum Demo {
     static let isOn = ProcessInfo.processInfo.arguments.contains("--demo")
@@ -28,6 +28,9 @@ enum Demo {
 
     /// The exact path, or the pattern with `*` in place of one part of it.
     static func answer(_ method: String, _ path: String) throws -> Data {
+        if path.hasSuffix("/receipt") {
+            return UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 595, height: 842)).pdfData { $0.beginPage(); ("Sample receipt" as NSString).draw(at: CGPoint(x: 60, y: 60), withAttributes: [.font: UIFont.boldSystemFont(ofSize: 32)]) }
+        }
         let parts = path.split(separator: "/")
         let match = answers["\(method) \(path)"] ?? answers.first { key, _ in
             guard key.hasPrefix(method + " ") else { return false }

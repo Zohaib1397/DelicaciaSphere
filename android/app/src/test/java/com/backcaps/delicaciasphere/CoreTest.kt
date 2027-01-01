@@ -37,6 +37,8 @@ class StagingTest {
         api.get<SearchResults>("search/live", mapOf("q" to "pizza"))
         api.get<ReviewsAnswer>("shops/${shops[0].shop.slug}/reviews")
 
+        // Only an open shop takes a bucket, so at night and in the morning this half is skipped, not failed.
+        org.junit.Assume.assumeTrue("No two shops are open on staging now", shops.count { it.shop.isOpen } >= 2)
         api.guestToken = api.post<GuestAnswer>("guest").guestToken
         val (shop, dish) = shops.filter { it.shop.isOpen }.firstNotNullOf { s -> s.sections.flatMap { it.products }.find { it.sizes.isNotEmpty() && it.toppings.isNotEmpty() && it.drinks.isNotEmpty() }?.let { s to it } }
         var bucket = api.post<BucketAnswer>("bucket/products/${dish.id}", mapOf("quantity" to 2, "size_id" to dish.sizes[0].id, "topping_ids" to listOf(dish.toppings[0].id), "drinks" to listOf(mapOf("id" to dish.drinks[0].id, "quantity" to 1)))).bucket

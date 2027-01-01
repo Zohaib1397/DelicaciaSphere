@@ -130,8 +130,7 @@ struct JobScreen: View {
     @State private var problem: String?
     @State private var isBusy = false
     @State private var asks = false
-    @State private var mayLocate = true
-    @State private var locator = Locator()
+    private let sharing = PlaceSharing.shared
 
     var body: some View {
         ScrollView {
@@ -148,14 +147,13 @@ struct JobScreen: View {
         }
         .modifier(KeepFresh(channel: "private-order.\(number)", isOn: answer?.job.isRunning ?? true, seconds: 10, reload: reload))
         // The customer sees the driver on the map only while the order is on its way.
-        .task(id: answer?.sharesLocation == true) {
+        // It goes on while the driver uses another app, such as the map, and stops once the order is delivered.
+        .task(id: answer?.sharesLocation) {
             #if DEBUG
             if Demo.isOn { return }
             #endif
-            while answer?.sharesLocation == true, !Task.isCancelled {
-                if let here = await locator.find() { mayLocate = true; try? await session.api.call("POST", "driver/jobs/\(number)/location", ["latitude": here.latitude, "longitude": here.longitude]) } else { mayLocate = false }
-                try? await Task.sleep(for: .seconds(15))
-            }
+            guard let shares = answer?.sharesLocation else { return }
+            if shares { sharing.start(number, api: session.api) } else { sharing.stop(number) }
         }
         .alert("Did you collect \(Show.money(answer?.job.totalPrice ?? "0"))?", isPresented: $asks) {
             Button("Yes, delivered") { step("delivered") }
@@ -178,7 +176,7 @@ struct JobScreen: View {
                 VStack(spacing: 4) {
                     Motion(name: isOnWay ? "riding" : "orders").frame(width: 100, height: 100)
                     Text(isOnWay ? "Bring it to \(job.customer.name ?? "the customer")" : "Collect it from \(job.shop.name ?? "the shop")").font(Theme.font(17, .semibold)).foregroundStyle(Theme.ink)
-                    if answer.sharesLocation { Text(mayLocate ? "The customer can see where you are." : "Allow your location, so the customer can follow you.").font(Theme.font(.footnote)).foregroundStyle(Theme.muted) }
+                    if answer.sharesLocation { Text(sharing.isAllowed ? "The customer can see where you are." : "Allow your location, so the customer can follow you.").font(Theme.font(.footnote)).foregroundStyle(Theme.muted) }
                 }
                 .frame(maxWidth: .infinity).card()
             }

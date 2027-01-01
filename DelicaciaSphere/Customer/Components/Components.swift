@@ -38,15 +38,25 @@ struct PrimaryButton: View {
     @Environment(\.isEnabled) private var isEnabled
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 8) {
-                if isBusy { ProgressView().tint(.white) } else if let icon { Image(systemName: icon) }
-                Text(title).lineLimit(1).minimumScaleFactor(0.8)
-            }
-            .font(Theme.font(16, .medium)).foregroundStyle(.white)
-            .frame(maxWidth: .infinity, minHeight: 54)
-            .background(.tint, in: .rect(cornerRadii: .init(topLeading: 14, bottomLeading: 26, bottomTrailing: 26, topTrailing: 14), style: .continuous))
+            PrimaryLabel(title: title, icon: icon, isBusy: isBusy)
         }
         .buttonStyle(PressableStyle()).disabled(isBusy).opacity(isEnabled ? 1 : 0.45)
+    }
+}
+
+/// How the main button looks, also for the links that cannot be a `PrimaryButton`.
+struct PrimaryLabel: View {
+    let title: String
+    var icon: String?
+    var isBusy = false
+    var body: some View {
+        HStack(spacing: 8) {
+            if isBusy { ProgressView().tint(.white) } else if let icon { Image(systemName: icon) }
+            Text(title).lineLimit(1).minimumScaleFactor(0.8)
+        }
+        .font(Theme.font(16, .medium)).foregroundStyle(.white)
+        .frame(maxWidth: .infinity, minHeight: 54)
+        .background(.tint, in: .rect(cornerRadii: .init(topLeading: 14, bottomLeading: 26, bottomTrailing: 26, topTrailing: 14), style: .continuous))
     }
 }
 

@@ -69,6 +69,8 @@ class PartnerTest : PartnerRun() {
         } } }
         settle(400); save("s1-banners")
     }
+    /** Sharing ends with the job, but not because the phone lost its connection for a moment. */
+    @Test fun sharingThePlaceEndsWithTheJob() { listOf(401, 403, 404, 422).forEach { assertTrue(LocationService.isOver(it)) }; listOf(0, 429, 500, 503).forEach { assertFalse(LocationService.isOver(it)) } }
     /** An offer cannot be brought back, so one tap never deletes it. */
     @Test fun deletingAnOfferAsks() {
         open("shop")

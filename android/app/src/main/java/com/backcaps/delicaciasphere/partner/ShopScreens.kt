@@ -204,6 +204,7 @@ private fun warnings(h: ShopHome, zone: String?) = buildList<Triple<String, Bool
     var rejects by remember { mutableStateOf(false) }
     var finishes by remember { mutableStateOf<String?>(null) }
     var assigns by remember { mutableStateOf(false) }
+    var receipt by remember { mutableStateOf(false) }
     LaunchedEffect(number) { app.live.listen("private-order.$number") { scope.launch { loaded.reload() } } }
     LaunchedEffect(loaded.value?.actions.isNullOrEmpty()) { while (!loaded.value?.actions.isNullOrEmpty()) { delay(if (app.config?.live == null) 15_000 else 60_000); loaded.reload() } }
     val step: (String) -> Unit = { name -> run { try { app.api.put<ShopOrderAnswer>("vendor/orders/$number/status", mapOf("step" to name)) } finally { loaded.reload() } } }
@@ -252,6 +253,7 @@ private fun warnings(h: ShopHome, zone: String?) = buildList<Triple<String, Bool
                             o.driver?.phone?.let { ChipButton("Call driver", icon = Icons.Default.Phone, soft = true) { context.open("tel:$it") } }
                         }
                     }
+                    SoftButton("Receipt", icon = Icons.Outlined.ReceiptLong) { receipt = true }
                     a.chats.forEach { c -> SoftButton("Chat with ${c.title}" + if (c.unread > 0) " (${c.unread})" else "", icon = Icons.Outlined.QuestionAnswer) { go(ChatRoute(c.id, c.title)) } }
                     CardColumn {
                         SectionTitle("Customer pays")
@@ -269,6 +271,7 @@ private fun warnings(h: ShopHome, zone: String?) = buildList<Triple<String, Bool
         }
     }
     if (rejects) RejectDialog(number, { rejects = false }) { rejects = false; loaded.reload() }
+    if (receipt) ReceiptView("vendor/orders/$number/receipt", "Receipt $number", "receipt-$number") { receipt = false }
     finishes?.let { name -> AlertDialog({ finishes = null }, title = { Text("Has the customer paid ${Show.money(answer?.order?.totalPrice ?: "0")}?") }, text = { Text("This closes the order and records the cash as paid. It cannot be undone.") },
         dismissButton = { TextButton({ finishes = null }) { Text("Not yet") } }, confirmButton = { TextButton({ finishes = null; step(name) }) { Text("Yes, paid") } }) }
     if (assigns) AlertDialog({ assigns = false }, title = { Text("Choose a driver") }, confirmButton = { TextButton({ assigns = false }) { Text("Close") } }, text = {

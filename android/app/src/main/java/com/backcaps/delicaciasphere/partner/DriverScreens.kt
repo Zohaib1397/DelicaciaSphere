@@ -119,15 +119,11 @@ import kotlinx.coroutines.launch
 
     // The customer sees the driver on the map only while the order is on its way.
     val shares = loaded.value?.sharesLocation == true
-    var mayLocate by remember { mutableStateOf(true) }
+    var mayLocate by remember { mutableStateOf(app.api.demo != null || LocationService.isAllowed(context)) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted -> mayLocate = granted.values.any { it } }
     LaunchedEffect(shares) { if (shares && app.api.demo == null) ask.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION)) }
-    LaunchedEffect(shares, mayLocate) {
-        while (shares && mayLocate && app.api.demo == null) {
-            currentPlace(context)?.let { p -> app.attempt { app.api.call("POST", "driver/jobs/$number/location", mapOf("latitude" to p.latitude, "longitude" to p.longitude)) } }
-            delay(15_000)
-        }
-    }
+    // It goes on while the driver uses another app, such as the map, and stops once the order is delivered.
+    LaunchedEffect(loaded.value?.sharesLocation, mayLocate) { if (app.api.demo == null && loaded.value != null) if (shares && mayLocate) LocationService.start(context, number) else LocationService.stop(context, number) }
 
     val step: (String) -> Unit = { path -> run { try { app.api.put<JobAnswer>("driver/jobs/$number/$path") } finally { loaded.reload() } } }
     Screen("Your job", "Order $number", trailing = { job?.let { StatusTag(it.status) } }, bottom = if (job?.isRunning != true) null else ({

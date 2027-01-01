@@ -197,7 +197,7 @@ struct PaymentsScreen: View {
         }
         .scrollIndicators(.hidden).scrollDismissesKeyboard(.interactively).page("Payments", "What you pay the platform")
         .onAppear { if answer == nil { answer = session.kept["payments-top"]?.value as? ShopPayments } }
-        .sheet(item: $receipt) { payment in NavigationStack { ReceiptView(id: payment.id) } }
+        .sheet(item: $receipt) { payment in NavigationStack { ReceiptView(path: "vendor/payments/\(payment.id)/receipt", title: "Your receipt") } }
     }
     private func fetch(_ page: Int) async throws -> PagedAnswer<ShopPayment> {
         let visit = session.visit
@@ -339,17 +339,29 @@ private struct PayCard: View {
     }
 }
 
-private struct ReceiptView: View {
+/// A private picture or PDF. With a `printName` it can be printed or saved from the phone's share window.
+struct ReceiptView: View {
     @Environment(AppSession.self) private var session
-    let id: Int
+    let path: String
+    let title: String
+    var printName: String?
     @State private var file: Data?
+    @State private var saved: URL?
     var body: some View {
         Group {
             if let file, file.isPDF { PDFPage(data: file) } else {
-                ScrollView { Loader(key: id, value: $file, load: { try await session.api.file("vendor/payments/\(id)/receipt") }) { data in if let image = UIImage(data: data) { Image(uiImage: image).resizable().scaledToFit() } else { FormProblem(text: "This file could not be opened.") } }.padding(16) }
+                ScrollView { Loader(key: path, value: $file, load: { try await session.api.file(path) }) { data in if let image = UIImage(data: data) { Image(uiImage: image).resizable().scaledToFit() } else { FormProblem(text: "This file could not be opened.") } }.padding(16) }
             }
         }
-        .page("Your receipt", isSheet: true)
+        .page(title, isSheet: true)
+        .bottomBar { if let saved { ShareLink(item: saved) { PrimaryLabel(title: "Print or save", icon: "printer.fill") }.buttonStyle(PressableStyle()) } }
+        .onChange(of: file) { _, data in
+            guard let printName, let data, data.isPDF else { return }
+            let url = URL.temporaryDirectory.appending(path: "\(printName).pdf")
+            if (try? data.write(to: url, options: .completeFileProtection)) != nil { saved = url }
+        }
+        // It names the customer, so no copy stays behind.
+        .onDisappear { if let saved { try? FileManager.default.removeItem(at: saved) } }
     }
 }
 private struct PDFPage: UIViewRepresentable {
